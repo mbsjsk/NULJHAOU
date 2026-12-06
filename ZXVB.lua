@@ -1,188 +1,533 @@
--- ============ 第 1/18 段 ============
-local ok, WindUI = pcall(function()
-    return loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
-end)
-if not ok or not WindUI then
-    warn("[NUL] WindUI 加载失败，请检查网络或 GitHub 可访问性")
-    return
+getgenv().NUL_AUTHORIZED = false
+
+local function runAuth()
+    local Players      = game:GetService("Players")
+    local TweenService = game:GetService("TweenService")
+    local RunService   = game:GetService("RunService")
+    local UIS          = game:GetService("UserInputService")
+    local LP           = Players.LocalPlayer
+    local PG           = LP:WaitForChild("PlayerGui")
+    local ValidKey     = "NUL_TYU"
+
+    local old = PG:FindFirstChild("NUL_CardAuth")
+    if old then old:Destroy() end
+
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "NUL_CardAuth"
+    gui.ResetOnSpawn = false
+    gui.IgnoreGuiInset = true
+    gui.DisplayOrder = 999999
+    gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    gui.Parent = PG
+
+    local bg = Instance.new("Frame")
+    bg.Size = UDim2.fromScale(1, 1)
+    bg.BackgroundColor3 = Color3.fromRGB(3, 4, 10)
+    bg.BorderSizePixel = 0
+    bg.Parent = gui
+    local bgGrad = Instance.new("UIGradient")
+    bgGrad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0,    Color3.fromRGB(8, 4, 24)),
+        ColorSequenceKeypoint.new(0.35, Color3.fromRGB(18, 8, 42)),
+        ColorSequenceKeypoint.new(0.65, Color3.fromRGB(8, 16, 42)),
+        ColorSequenceKeypoint.new(1,    Color3.fromRGB(4, 8, 24)),
+    })
+    bgGrad.Rotation = 135
+    bgGrad.Parent = bg
+
+    local nebulaLayer = Instance.new("Frame")
+    nebulaLayer.Size = UDim2.fromScale(1, 1)
+    nebulaLayer.BackgroundTransparency = 1
+    nebulaLayer.Parent = gui
+
+    local function makeNebula(color, size, trans)
+        local n = Instance.new("Frame")
+        n.Size = UDim2.fromScale(size, size)
+        n.AnchorPoint = Vector2.new(0.5, 0.5)
+        n.Position = UDim2.fromScale(0.5, 0.5)
+        n.BackgroundColor3 = color
+        n.BackgroundTransparency = trans
+        n.BorderSizePixel = 0
+        local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(1, 0); c.Parent = n
+        n.Parent = nebulaLayer
+        return n
+    end
+
+    local nebula1 = makeNebula(Color3.fromRGB(120, 60, 255), 0.7, 0.9)
+    local nebula2 = makeNebula(Color3.fromRGB(255, 60, 160), 0.6, 0.92)
+    local nebula3 = makeNebula(Color3.fromRGB(60, 180, 255), 0.65, 0.92)
+
+    local nebAngle = 0
+    local nebConn = RunService.Heartbeat:Connect(function(dt)
+        nebAngle += dt * 0.4
+        nebula1.Position = UDim2.fromScale(0.5 + math.cos(nebAngle) * 0.28, 0.5 + math.sin(nebAngle * 0.7) * 0.22)
+        nebula2.Position = UDim2.fromScale(0.5 + math.cos(nebAngle + 2.1) * 0.3, 0.5 + math.sin(nebAngle * 0.9 + 2.1) * 0.25)
+        nebula3.Position = UDim2.fromScale(0.5 + math.cos(nebAngle + 4.2) * 0.26, 0.5 + math.sin(nebAngle * 0.8 + 4.2) * 0.24)
+    end)
+
+    local starLayer = Instance.new("Frame")
+    starLayer.Size = UDim2.fromScale(1, 1)
+    starLayer.BackgroundTransparency = 1
+    starLayer.Parent = gui
+
+    local stars = {}
+    for _ = 1, 90 do
+        local s = Instance.new("Frame")
+        local size = math.random(1, 3)
+        s.Size = UDim2.fromOffset(size, size)
+        s.BackgroundColor3 = Color3.fromRGB(220, 230, 255)
+        s.BackgroundTransparency = math.random(20, 80) / 100
+        s.BorderSizePixel = 0
+        s.Position = UDim2.fromScale(math.random(), math.random())
+        local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(1, 0); c.Parent = s
+        s.Parent = starLayer
+        stars[#stars + 1] = {
+            obj = s,
+            twinkle = math.random() * math.pi * 2,
+            speed = math.random(2, 6),
+        }
+    end
+
+    local meteorLayer = Instance.new("Frame")
+    meteorLayer.Size = UDim2.fromScale(1, 1)
+    meteorLayer.BackgroundTransparency = 1
+    meteorLayer.ClipsDescendants = true
+    meteorLayer.Parent = gui
+
+    local function spawnMeteor()
+        local m = Instance.new("Frame")
+        m.Size = UDim2.fromOffset(math.random(80, 160), 1)
+        m.BackgroundColor3 = Color3.fromRGB(200, 220, 255)
+        m.BackgroundTransparency = 0.3
+        m.BorderSizePixel = 0
+        m.Rotation = 30
+        m.Position = UDim2.fromScale(math.random() * 0.9, math.random() * 0.5)
+        local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(1, 0); c.Parent = m
+        local g = Instance.new("UIGradient")
+        g.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(120, 160, 255))
+        g.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0),
+            NumberSequenceKeypoint.new(1, 1),
+        })
+        g.Parent = m
+        m.Parent = meteorLayer
+        TweenService:Create(m, TweenInfo.new(0.9 + math.random() * 0.4), {
+            Position = m.Position + UDim2.fromScale(0.22, 0.3),
+            BackgroundTransparency = 1,
+        }):Play()
+        task.delay(1.5, function() if m then m:Destroy() end end)
+    end
+
+    task.spawn(function()
+        while gui.Parent do
+            spawnMeteor()
+            task.wait(1.2 + math.random() * 1.5)
+        end
+    end)
+
+    local starConn = RunService.Heartbeat:Connect(function(dt)
+        for _, st in ipairs(stars) do
+            if st.obj and st.obj.Parent then
+                st.twinkle += dt * st.speed
+                st.obj.BackgroundTransparency = 0.25 + math.sin(st.twinkle) * 0.35
+            end
+        end
+    end)
+
+    local card = Instance.new("Frame")
+    card.Size = UDim2.fromOffset(440, 340)
+    card.Position = UDim2.fromScale(0.5, 0.5)
+    card.AnchorPoint = Vector2.new(0.5, 0.5)
+    card.BackgroundColor3 = Color3.fromRGB(14, 14, 24)
+    card.BackgroundTransparency = 0.05
+    card.BorderSizePixel = 0
+    card.Parent = gui
+    local cc = Instance.new("UICorner"); cc.CornerRadius = UDim.new(0, 22); cc.Parent = card
+    local cg = Instance.new("UIGradient")
+    cg.Color = ColorSequence.new(Color3.fromRGB(18, 16, 30), Color3.fromRGB(26, 14, 40))
+    cg.Rotation = 45
+    cg.Parent = card
+
+    local stroke1 = Instance.new("UIStroke")
+    stroke1.Thickness = 2
+    stroke1.Parent = card
+    local strokeGrad1 = Instance.new("UIGradient")
+    strokeGrad1.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0,    Color3.fromRGB(100, 200, 255)),
+        ColorSequenceKeypoint.new(0.33, Color3.fromRGB(180, 100, 255)),
+        ColorSequenceKeypoint.new(0.66, Color3.fromRGB(255, 100, 200)),
+        ColorSequenceKeypoint.new(1,    Color3.fromRGB(100, 200, 255)),
+    })
+    strokeGrad1.Parent = stroke1
+
+    local stroke2 = Instance.new("UIStroke")
+    stroke2.Thickness = 6
+    stroke2.Transparency = 0.75
+    stroke2.Parent = card
+    local strokeGrad2 = Instance.new("UIGradient")
+    strokeGrad2.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0,    Color3.fromRGB(100, 200, 255)),
+        ColorSequenceKeypoint.new(0.5,  Color3.fromRGB(255, 100, 200)),
+        ColorSequenceKeypoint.new(1,    Color3.fromRGB(100, 200, 255)),
+    })
+    strokeGrad2.Parent = stroke2
+
+    local borderAngle = 0
+    local borderConn = RunService.Heartbeat:Connect(function(dt)
+        borderAngle = (borderAngle + dt * 60) % 360
+        strokeGrad1.Rotation = borderAngle
+        strokeGrad2.Rotation = -borderAngle * 0.7
+        stroke2.Transparency = 0.7 + math.sin(tick() * 2) * 0.1
+    end)
+
+    card.Position = UDim2.new(0.5, 0, 0.5, 100)
+    card.Size = UDim2.fromOffset(380, 280)
+    card.BackgroundTransparency = 1
+    card.AnchorPoint = Vector2.new(0.5, 0.5)
+    TweenService:Create(card, TweenInfo.new(0.7, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromOffset(440, 340),
+        BackgroundTransparency = 0.05,
+    }):Play()
+
+    local title = Instance.new("TextLabel")
+    title.Size = UDim2.new(1, 0, 0, 46)
+    title.Position = UDim2.fromOffset(0, 26)
+    title.BackgroundTransparency = 1
+    title.Font = Enum.Font.GothamBlack
+    title.TextSize = 28
+    title.TextColor3 = Color3.fromRGB(255, 255, 255)
+    title.Text = ""
+    title.TextTransparency = 1
+    title.Parent = card
+    local tg = Instance.new("UIGradient")
+    tg.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0,   Color3.fromRGB(140, 220, 255)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(220, 140, 255)),
+        ColorSequenceKeypoint.new(1,   Color3.fromRGB(255, 160, 220)),
+    })
+    tg.Parent = title
+
+    task.delay(0.15, function()
+        TweenService:Create(title, TweenInfo.new(0.4), { TextTransparency = 0 }):Play()
+    end)
+
+    local sub = Instance.new("TextLabel")
+    sub.Size = UDim2.new(1, 0, 0, 20)
+    sub.Position = UDim2.fromOffset(0, 78)
+    sub.BackgroundTransparency = 1
+    sub.Font = Enum.Font.GothamMedium
+    sub.TextSize = 13
+    sub.TextColor3 = Color3.fromRGB(150, 160, 200)
+    sub.Text = "◆  请输入卡密以继续  ◆"
+    sub.TextTransparency = 1
+    sub.Parent = card
+    task.delay(0.25, function()
+        TweenService:Create(sub, TweenInfo.new(0.4), { TextTransparency = 0 }):Play()
+    end)
+
+    local inputBox = Instance.new("Frame")
+    inputBox.Size = UDim2.new(1, -70, 0, 54)
+    inputBox.Position = UDim2.fromOffset(35, 122)
+    inputBox.BackgroundColor3 = Color3.fromRGB(10, 10, 18)
+    inputBox.BackgroundTransparency = 1
+    inputBox.BorderSizePixel = 0
+    inputBox.Parent = card
+    local ibc = Instance.new("UICorner"); ibc.CornerRadius = UDim.new(0, 12); ibc.Parent = inputBox
+    local ibs = Instance.new("UIStroke"); ibs.Thickness = 1.5; ibs.Color = Color3.fromRGB(80, 90, 130); ibs.Parent = inputBox
+    task.delay(0.3, function()
+        TweenService:Create(inputBox, TweenInfo.new(0.4), { BackgroundTransparency = 0 }):Play()
+    end)
+
+    local box = Instance.new("TextBox")
+    box.Size = UDim2.new(1, -24, 1, 0)
+    box.Position = UDim2.fromOffset(16, 0)
+    box.BackgroundTransparency = 1
+    box.Font = Enum.Font.GothamBold
+    box.TextSize = 16
+    box.PlaceholderText = "输入你的卡密..."
+    box.PlaceholderColor3 = Color3.fromRGB(90, 100, 140)
+    box.TextColor3 = Color3.fromRGB(240, 245, 255)
+    box.TextXAlignment = Enum.TextXAlignment.Left
+    box.ClearTextOnFocus = false
+    box.Text = ""
+    box.TextTransparency = 1
+    box.Parent = inputBox
+    task.delay(0.35, function()
+        TweenService:Create(box, TweenInfo.new(0.4), { TextTransparency = 0 }):Play()
+    end)
+
+    local focusGlow = Instance.new("UIStroke")
+    focusGlow.Thickness = 3
+    focusGlow.Color = Color3.fromRGB(120, 180, 255)
+    focusGlow.Transparency = 1
+    focusGlow.Parent = inputBox
+
+    box.Focused:Connect(function()
+        TweenService:Create(ibs, TweenInfo.new(0.25), { Color = Color3.fromRGB(130, 170, 255) }):Play()
+        TweenService:Create(focusGlow, TweenInfo.new(0.3), { Transparency = 0.4 }):Play()
+    end)
+    box.FocusLost:Connect(function()
+        TweenService:Create(ibs, TweenInfo.new(0.25), { Color = Color3.fromRGB(80, 90, 130) }):Play()
+        TweenService:Create(focusGlow, TweenInfo.new(0.3), { Transparency = 1 }):Play()
+    end)
+
+    local status = Instance.new("TextLabel")
+    status.Size = UDim2.new(1, -70, 0, 22)
+    status.Position = UDim2.fromOffset(35, 184)
+    status.BackgroundTransparency = 1
+    status.Font = Enum.Font.GothamMedium
+    status.TextSize = 12
+    status.TextColor3 = Color3.fromRGB(255, 100, 100)
+    status.Text = ""
+    status.TextTransparency = 1
+    status.TextXAlignment = Enum.TextXAlignment.Left
+    status.Parent = card
+
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, -70, 0, 54)
+    btn.Position = UDim2.new(0, 35, 1, -84)
+    btn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    btn.BackgroundTransparency = 1
+    btn.BorderSizePixel = 0
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 16
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.Text = "◆  验 证 卡 密  ◆"
+    btn.TextTransparency = 1
+    btn.AutoButtonColor = false
+    btn.Parent = card
+    local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 12); bc.Parent = btn
+    local bg2 = Instance.new("UIGradient")
+    bg2.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0,   Color3.fromRGB(80, 160, 255)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(180, 100, 255)),
+        ColorSequenceKeypoint.new(1,   Color3.fromRGB(255, 120, 200)),
+    })
+    bg2.Parent = btn
+    task.delay(0.4, function()
+        TweenService:Create(btn, TweenInfo.new(0.4), {
+            BackgroundTransparency = 0,
+            TextTransparency = 0,
+        }):Play()
+    end)
+
+    local btnGlow = Instance.new("UIStroke")
+    btnGlow.Thickness = 0
+    btnGlow.Color = Color3.fromRGB(200, 220, 255)
+    btnGlow.Transparency = 0.5
+    btnGlow.Parent = btn
+
+    btn.MouseEnter:Connect(function()
+        TweenService:Create(btn, TweenInfo.new(0.2), {
+            Size = UDim2.new(1, -62, 0, 58),
+        }):Play()
+        btn.Position = UDim2.new(0, 31, 1, -86)
+        TweenService:Create(btnGlow, TweenInfo.new(0.2), { Thickness = 4, Transparency = 0 }):Play()
+        bg2.Rotation = 45
+    end)
+    btn.MouseLeave:Connect(function()
+        TweenService:Create(btn, TweenInfo.new(0.2), {
+            Size = UDim2.new(1, -70, 0, 54),
+        }):Play()
+        btn.Position = UDim2.new(0, 35, 1, -84)
+        TweenService:Create(btnGlow, TweenInfo.new(0.2), { Thickness = 0, Transparency = 0.5 }):Play()
+        bg2.Rotation = 0
+    end)
+
+    local function ripple(x, y)
+        local r = Instance.new("Frame")
+        r.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        r.BackgroundTransparency = 0.6
+        r.BorderSizePixel = 0
+        r.Size = UDim2.fromOffset(0, 0)
+        r.Position = UDim2.fromOffset(x, y)
+        r.AnchorPoint = Vector2.new(0.5, 0.5)
+        r.ZIndex = btn.ZIndex + 1
+        local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(1, 0); rc.Parent = r
+        r.Parent = btn
+        local ts = math.max(btn.AbsoluteSize.X, btn.AbsoluteSize.Y) * 2
+        TweenService:Create(r, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+            Size = UDim2.fromOffset(ts, ts),
+            BackgroundTransparency = 1,
+        }):Play()
+        task.delay(0.7, function() if r then r:Destroy() end end)
+    end
+
+    btn.MouseButton1Down:Connect(function()
+        local mx = UIS:GetMouseLocation().X - btn.AbsolutePosition.X
+        local my = UIS:GetMouseLocation().Y - btn.AbsolutePosition.Y
+        ripple(mx, my)
+    end)
+
+    local verifying = false
+    local done = false
+
+    local function doVerify()
+        if verifying or done then return end
+        local key = box.Text:gsub("%s+", "")
+        if key == "" then
+            status.Text = "❌ 请输入卡密"
+            status.TextColor3 = Color3.fromRGB(255, 100, 100)
+            status.TextTransparency = 0
+            return
+        end
+        verifying = true
+        btn.Text = "验证中..."
+        status.Text = "⏳ 正在验证..."
+        status.TextColor3 = Color3.fromRGB(180, 180, 220)
+        status.TextTransparency = 0
+        bg2.Color = ColorSequence.new(Color3.fromRGB(80, 80, 100), Color3.fromRGB(120, 120, 140))
+
+        task.wait(0.6)
+
+        if key == ValidKey then
+            done = true
+            status.Text = "✅ 验证成功"
+            status.TextColor3 = Color3.fromRGB(100, 255, 150)
+            btn.Text = "✓ 成功"
+            bg2.Color = ColorSequence.new(Color3.fromRGB(60, 220, 130), Color3.fromRGB(80, 200, 255))
+
+            for i = 1, 16 do
+                task.spawn(function()
+                    local p = Instance.new("Frame")
+                    p.Size = UDim2.fromOffset(6, 6)
+                    p.BackgroundColor3 = Color3.fromRGB(120, 255, 180)
+                    p.BorderSizePixel = 0
+                    p.Position = UDim2.fromScale(0.5, 0.5)
+                    p.AnchorPoint = Vector2.new(0.5, 0.5)
+                    local pc = Instance.new("UICorner"); pc.CornerRadius = UDim.new(1, 0); pc.Parent = p
+                    p.Parent = card
+                    local a = (i / 16) * math.pi * 2
+                    TweenService:Create(p, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                        Position = UDim2.fromScale(0.5 + math.cos(a) * 0.48, 0.5 + math.sin(a) * 0.48),
+                        BackgroundTransparency = 1,
+                        Size = UDim2.fromOffset(0, 0),
+                    }):Play()
+                    task.delay(0.85, function() if p then p:Destroy() end end)
+                end)
+            end
+
+            task.wait(0.9)
+
+            local shrink = TweenService:Create(card, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
+                Size = UDim2.fromOffset(0, 0),
+                BackgroundTransparency = 1,
+            })
+            shrink:Play()
+            TweenService:Create(bg, TweenInfo.new(0.5), { BackgroundTransparency = 1 }):Play()
+
+            shrink.Completed:Wait()
+
+            if starConn then starConn:Disconnect() end
+            if borderConn then borderConn:Disconnect() end
+            if nebConn then nebConn:Disconnect() end
+            gui:Destroy()
+            getgenv().NUL_AUTHORIZED = true
+        else
+            status.Text = "❌ 卡密错误，请重试"
+            status.TextColor3 = Color3.fromRGB(255, 100, 100)
+            btn.Text = "◆  验 证 卡 密  ◆"
+            bg2.Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0,   Color3.fromRGB(80, 160, 255)),
+                ColorSequenceKeypoint.new(0.5, Color3.fromRGB(180, 100, 255)),
+                ColorSequenceKeypoint.new(1,   Color3.fromRGB(255, 120, 200)),
+            })
+            local op = card.Position
+            for _ = 1, 6 do
+                card.Position = op + UDim2.fromOffset(math.random(-8, 8), 0)
+                task.wait(0.04)
+            end
+            card.Position = op
+            verifying = false
+        end
+    end
+
+    btn.MouseButton1Click:Connect(doVerify)
+    box.FocusLost:Connect(function(enter) if enter then doVerify() end end)
+
+    task.delay(0.6, function()
+        if box then pcall(function() box:CaptureFocus() end) end
+    end)
+
+    do
+        local dragging, dragStart, startPos
+        card.InputBegan:Connect(function(i)
+            if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+                dragging = true; dragStart = i.Position; startPos = card.Position
+            end
+        end)
+        UIS.InputChanged:Connect(function(i)
+            if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+                local d = i.Position - dragStart
+                card.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+            end
+        end)
+        UIS.InputEnded:Connect(function(i)
+            if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+                dragging = false
+            end
+        end)
+    end
 end
 
-WindUI:AddTheme({
-    Name = "Amber",
-    Accent = Color3.fromHex("#92400e"),
-    Background = Color3.fromHex("#1c140f"),
-    Outline = Color3.fromHex("#fcd34d"),
-    Text = Color3.fromHex("#fffbeb"),
-    Placeholder = Color3.fromHex("#a8a29e"),
-    Button = Color3.fromHex("#78350f"),
-    Icon = Color3.fromHex("#fbbf24"),
-    Dialog = Color3.fromHex("#1c140f"),
-})
-WindUI:AddTheme({
-    Name = "Plant",
-    Accent = Color3.fromHex("#166534"),
-    Background = Color3.fromHex("#0f1f17"),
-    Outline = Color3.fromHex("#4ade80"),
-    Text = Color3.fromHex("#f0fdf4"),
-    Placeholder = Color3.fromHex("#86efac"),
-    Button = Color3.fromHex("#14532d"),
-    Icon = Color3.fromHex("#22c55e"),
-    Dialog = Color3.fromHex("#0f1f17"),
-})
-WindUI:AddTheme({
-    Name = "Cotton Candy",
-    Accent = Color3.fromHex("#7e22ce"),
-    Background = Color3.fromHex("#1a1026"),
-    Outline = Color3.fromHex("#e879f9"),
-    Text = Color3.fromHex("#faf5ff"),
-    Placeholder = Color3.fromHex("#c4b5fd"),
-    Button = Color3.fromHex("#6b21a8"),
-    Icon = Color3.fromHex("#d946ef"),
-    Dialog = Color3.fromHex("#1a1026"),
-})
-WindUI:AddTheme({
-    Name = "Monokai Pro",
-    Accent = Color3.fromHex("#fd971f"),
-    Background = Color3.fromHex("#1e1f1c"),
-    Outline = Color3.fromHex("#f8f8f2"),
-    Text = Color3.fromHex("#f7f7f7"),
-    Placeholder = Color3.fromHex("#90908a"),
-    Button = Color3.fromHex("#3e3d32"),
-    Icon = Color3.fromHex("#a6e22e"),
-    Dialog = Color3.fromHex("#1e1f1c"),
-})
--- 第 1/18 段结束
+runAuth()
 
--- ============ 第 2/18 段 ============
-WindUI:AddTheme({
-    Name = "Crimson",
-    Accent = Color3.fromHex("#991b1b"),
-    Background = Color3.fromHex("#200c0c"),
-    Outline = Color3.fromHex("#f87171"),
-    Text = Color3.fromHex("#fef2f2"),
-    Placeholder = Color3.fromHex("#fca5a5"),
-    Button = Color3.fromHex("#7f1d1d"),
-    Icon = Color3.fromHex("#ef4444"),
-    Dialog = Color3.fromHex("#200c0c"),
-})
-WindUI:AddTheme({
-    Name = "Violet",
-    Accent = Color3.fromHex("#4c1d95"),
-    Background = Color3.fromHex("#17102b"),
-    Outline = Color3.fromHex("#a78bfa"),
-    Text = Color3.fromHex("#f5f3ff"),
-    Placeholder = Color3.fromHex("#c4b5fd"),
-    Button = Color3.fromHex("#5b21b6"),
-    Icon = Color3.fromHex("#8b5cf6"),
-    Dialog = Color3.fromHex("#17102b"),
-})
-WindUI:AddTheme({
-    Name = "Midnight",
-    Accent = Color3.fromHex("#1e3a8a"),
-    Background = Color3.fromHex("#0f172a"),
-    Outline = Color3.fromHex("#93c5fd"),
-    Text = Color3.fromHex("#eff6ff"),
-    Placeholder = Color3.fromHex("#94a3b8"),
-    Button = Color3.fromHex("#1e40af"),
-    Icon = Color3.fromHex("#3b82f6"),
-    Dialog = Color3.fromHex("#0f172a"),
-})
-WindUI:AddTheme({
-    Name = "Rose",
-    Accent = Color3.fromHex("#881337"),
-    Background = Color3.fromHex("#230e16"),
-    Outline = Color3.fromHex("#fda4af"),
-    Text = Color3.fromHex("#fff1f2"),
-    Placeholder = Color3.fromHex("#fda4af"),
-    Button = Color3.fromHex("#9f1239"),
-    Icon = Color3.fromHex("#f43f5e"),
-    Dialog = Color3.fromHex("#230e16"),
-})
-WindUI:AddTheme({
-    Name = "Mellowsi",
-    Accent = Color3.fromHex("#78350f"),
-    Background = Color3.fromHex("#1c120a"),
-    Outline = Color3.fromHex("#fcd34d"),
-    Text = Color3.fromHex("#fffbeb"),
-    Placeholder = Color3.fromHex("#a8a29e"),
-    Button = Color3.fromHex("#713f12"),
-    Icon = Color3.fromHex("#fbbf24"),
-    Dialog = Color3.fromHex("#1c120a"),
-})
--- 第 2/18 段结束
+repeat task.wait(0.1) until getgenv().NUL_AUTHORIZED
 
--- ============ 第 3/18 段 ============
-WindUI:AddTheme({
-    Name = "Sky",
-    Accent = Color3.fromHex("#0e7490"),
-    Background = Color3.fromHex("#0c1d24"),
-    Outline = Color3.fromHex("#5eead4"),
-    Text = Color3.fromHex("#ecfeff"),
-    Placeholder = Color3.fromHex("#5eead4"),
-    Button = Color3.fromHex("#155e75"),
-    Icon = Color3.fromHex("#14b8a6"),
-    Dialog = Color3.fromHex("#0c1d24"),
-})
-WindUI:AddTheme({
-    Name = "Indigo",
-    Accent = Color3.fromHex("#312e81"),
-    Background = Color3.fromHex("#12142d"),
-    Outline = Color3.fromHex("#a5b4fc"),
-    Text = Color3.fromHex("#eef2ff"),
-    Placeholder = Color3.fromHex("#a5b4fc"),
-    Button = Color3.fromHex("#3730a3"),
-    Icon = Color3.fromHex("#6366f1"),
-    Dialog = Color3.fromHex("#12142d"),
-})
-WindUI:AddTheme({
-    Name = "Red",
-    Accent = Color3.fromHex("#b91c1c"),
-    Background = Color3.fromHex("#1f0d0d"),
-    Outline = Color3.fromHex("#fca5a5"),
-    Text = Color3.fromHex("#fef2f2"),
-    Placeholder = Color3.fromHex("#fca5a5"),
-    Button = Color3.fromHex("#991b1b"),
-    Icon = Color3.fromHex("#ef4444"),
-    Dialog = Color3.fromHex("#1f0d0d"),
-})
-WindUI:AddTheme({
-    Name = "Emerald",
-    Accent = Color3.fromHex("#047857"),
-    Background = Color3.fromHex("#0c1c16"),
-    Outline = Color3.fromHex("#6ee7b7"),
-    Text = Color3.fromHex("#f0fdfa"),
-    Placeholder = Color3.fromHex("#6ee7b7"),
-    Button = Color3.fromHex("#065f46"),
-    Icon = Color3.fromHex("#10b981"),
-    Dialog = Color3.fromHex("#0c1c16"),
-})
-WindUI:AddTheme({
-    Name = "Dark",
-    Accent = Color3.fromHex("#18181b"),
-    Background = Color3.fromHex("#101010"),
-    Outline = Color3.fromHex("#FFFFFF"),
-    Text = Color3.fromHex("#FFFFFF"),
-    Placeholder = Color3.fromHex("#7a7a7a"),
-    Button = Color3.fromHex("#52525b"),
-    Icon = Color3.fromHex("#a1a1aa"),
-    Dialog = Color3.fromHex("#101010"),
-})
+local WindUI = loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
+
+local gamename = game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId).Name or "Unknown Game"
+getgenv = getgenv or function() return _G end
+if getgenv().TransparencyEnabled == nil then
+    getgenv().TransparencyEnabled = false
+end
+local themes = {"Dark", "Light"}
+local currentThemeIndex = 1
 
 local Window = WindUI:CreateWindow({
     Title = "NUL私人脚本",
-    Icon = "door-open",
-    Author = "免费",
+    IconThemed = true,
+    Folder = "tnine",
+    Size = UDim2.fromOffset(150, 100),
+    Transparent = getgenv().TransparencyEnabled,
     Theme = "Dark",
-    HideSearchBar = false,
+    Resizable = true,
+    SideBarWidth = 150,
+    BackgroundImageTransparency = 0.8,
+    HideSearchBar = true,
+    Background = "https://raw.githubusercontent.com/tnine-n9/n9/refs/heads/main/tnine.png",
+    BackgroundImageTransparency = 0.5,
+    ScrollBarEnabled = true,
+    User = {
+        Enabled = true,
+        Anonymous = false,
+        Callback = function()
+            currentThemeIndex = currentThemeIndex + 1
+            if currentThemeIndex > #themes then currentThemeIndex = 1 end
+            local newTheme = themes[currentThemeIndex]
+            WindUI:SetTheme(newTheme)
+            WindUI:Notify({ Title = "主题已切换", Content = "已切换至 " .. newTheme .. " 主题!", Duration = 2, Icon = "palette" })
+        end,
+    },
 })
--- 第 3/18 段结束
 
--- ============ 第 4/18 段 ============
+Window:EditOpenButton({
+    Title = "NUL私人脚本",
+    CornerRadius = UDim.new(4,16),
+    StrokeThickness = 1.25,
+    Draggable = true,
+})
+
+Window:Tag({ Title = "免费", Radius = 5, Color = Color3.fromHex("#FFB347") })
+Window:SetToggleKey(Enum.KeyCode.F, true)
+
+local Players    = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS        = game:GetService("UserInputService")
+local LP         = Players.LocalPlayer
+
 do
-    local Players    = game:GetService("Players")
-    local RunService = game:GetService("RunService")
-    local LP         = Players.LocalPlayer
-
     local CFG = { Enabled = false, Target = nil, Offset = CFrame.new(0, 0, -4) }
     local ST  = { conn = nil }
 
@@ -283,19 +628,10 @@ do
         NoDelay:Cleanup()
     end)
 end
--- 第 4/18 段结束
 
--- ============ 第 5/18 段 ============
-local NoDelayTab = Window:Tab({
-    Title = "无延迟",
-    Icon = "zap",
-    Locked = false,
-})
+local NoDelayTab = Window:Tab({ Title = "无延迟", Icon = "zap", Locked = false })
 
-NoDelayTab:Paragraph({
-    Title = "说明",
-    Desc = "基于 PhysicsRepRootPart 劫持，视觉无延迟贴目标",
-})
+NoDelayTab:Paragraph({ Title = "说明", Desc = "基于 PhysicsRepRootPart 劫持，视觉无延迟贴目标" })
 
 local NoDelayToggle
 NoDelayToggle = NoDelayTab:Toggle({
@@ -313,24 +649,22 @@ NoDelayDropdown = NoDelayTab:Dropdown({
     Desc = "选择要贴住的玩家",
     Values = (function()
         local t = {}
-        for _, p in ipairs(game.Players:GetPlayers()) do
-            if p ~= game.Players.LocalPlayer then t[#t + 1] = p.Name end
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= LP then t[#t + 1] = p.Name end
         end
         table.sort(t)
         return t
     end)(),
     Callback = function(v)
-        local p = v and game.Players:FindFirstChild(v)
+        local p = v and Players:FindFirstChild(v)
         if getgenv().NoDelay then getgenv().NoDelay:SetTarget(p) end
     end,
 })
 
 local function buildNoDelayNames()
     local names = {}
-    for _, p in ipairs(game.Players:GetPlayers()) do
-        if p ~= game.Players.LocalPlayer then
-            names[#names + 1] = p.Name
-        end
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LP then names[#names + 1] = p.Name end
     end
     table.sort(names)
     return names
@@ -350,19 +684,17 @@ NoDelayTab:Button({
     end,
 })
 
-game.Players.PlayerRemoving:Connect(function(player)
+Players.PlayerRemoving:Connect(function(player)
     local nd = getgenv().NoDelay
     if nd and nd:GetTarget() == player then
         nd:Cleanup()
         if NoDelayToggle then pcall(function() NoDelayToggle:Set(false) end) end
     end
-    task.defer(function()
-        syncNoDelayDropdown(buildNoDelayNames())
-    end)
+    task.defer(function() syncNoDelayDropdown(buildNoDelayNames()) end)
 end)
 
-game.Players.PlayerAdded:Connect(function(player)
-    if player == game.Players.LocalPlayer then return end
+Players.PlayerAdded:Connect(function(player)
+    if player == LP then return end
     task.defer(function()
         task.wait(0.2)
         syncNoDelayDropdown(buildNoDelayNames())
@@ -371,9 +703,7 @@ end)
 
 NoDelayTab:Space()
 NoDelayTab:Input({
-    Title = "偏移 X",
-    Placeholder = "0",
-    Value = "0",
+    Title = "偏移 X", Placeholder = "0", Value = "0",
     Callback = function(v)
         local n = tonumber(v)
         if n and getgenv().NoDelay then
@@ -383,9 +713,7 @@ NoDelayTab:Input({
 })
 
 NoDelayTab:Input({
-    Title = "偏移 Y",
-    Placeholder = "0",
-    Value = "0",
+    Title = "偏移 Y", Placeholder = "0", Value = "0",
     Callback = function(v)
         local n = tonumber(v)
         if n and getgenv().NoDelay then
@@ -395,9 +723,7 @@ NoDelayTab:Input({
 })
 
 NoDelayTab:Input({
-    Title = "偏移 Z",
-    Placeholder = "-4",
-    Value = "-4",
+    Title = "偏移 Z", Placeholder = "-4", Value = "-4",
     Callback = function(v)
         local n = tonumber(v)
         if n and getgenv().NoDelay then
@@ -408,36 +734,17 @@ NoDelayTab:Input({
 
 NoDelayTab:Space()
 NoDelayTab:Button({
-    Title = "释放并清理",
-    Desc = "关闭无延迟并恢复状态",
-    Icon = "rotate-ccw",
+    Title = "释放并清理", Desc = "关闭无延迟并恢复状态", Icon = "rotate-ccw",
     Callback = function()
         if getgenv().NoDelay then getgenv().NoDelay:Cleanup() end
         if NoDelayToggle then pcall(function() NoDelayToggle:Set(false) end) end
     end,
 })
--- 第 5/18 段结束
 
--- ============ 标签页：Bang 动作（无吸附，速度完全可控） ============
-local BangTab = Window:Tab({
-    Title = "Bang",
-    Icon = "music",
-    Locked = false,
-})
+local BangTab = Window:Tab({ Title = "Bang", Icon = "music", Locked = false })
 
 do
-    local Players    = game:GetService("Players")
-    local RunService = game:GetService("RunService")
-    local LP         = Players.LocalPlayer
-
-    local CFG = {
-        Enabled = false,
-        AnimSpeed = 1,
-        MainTrack = nil,
-        AnimIndex = 1,
-        AnimTimer = 0,
-        Connection = nil,
-    }
+    local CFG = { Enabled = false, AnimSpeed = 1, MainTrack = nil, AnimIndex = 1, AnimTimer = 0, Connection = nil }
 
     local BangAnims = {
         R6  = { { Id = "rbxassetid://214738896" }, { Id = "rbxassetid://189854234" } },
@@ -466,25 +773,18 @@ do
         if not hum then return end
         local data = anims[index]
         if not data then return end
-
         stopCurrentTrack()
-
         local anim = Instance.new("Animation")
         anim.AnimationId = data.Id
         CFG.MainTrack = hum:LoadAnimation(anim)
         CFG.MainTrack.Priority = Enum.AnimationPriority.Action4
-        -- 每次播放都用当前速度
         CFG.MainTrack:Play(0.1, 1, CFG.AnimSpeed)
-        -- 再补一次 AdjustSpeed，防止某些执行器 Play 第三个参数不生效
         pcall(function() CFG.MainTrack:AdjustSpeed(CFG.AnimSpeed) end)
     end
 
     local function stopBang()
         CFG.Enabled = false
-        if CFG.Connection then
-            CFG.Connection:Disconnect()
-            CFG.Connection = nil
-        end
+        if CFG.Connection then CFG.Connection:Disconnect(); CFG.Connection = nil end
         stopCurrentTrack()
         CFG.AnimIndex = 1
         CFG.AnimTimer = 0
@@ -497,14 +797,11 @@ do
             WindUI:Notify({ Title = "失败", Content = "自己没有角色", Icon = "x", Duration = 3 })
             return
         end
-
         stopBang()
         CFG.Enabled = true
         CFG.AnimIndex = 1
         CFG.AnimTimer = 0
-
         local anims = getBangAnims(char)
-
         CFG.Connection = RunService.Heartbeat:Connect(function(dt)
             if not CFG.Enabled then return end
             CFG.AnimTimer += dt
@@ -523,30 +820,19 @@ do
         Desc = "只播放本地角色动画，不吸附、不改位置",
         Value = false,
         Callback = function(state)
-            if state then
-                startBang()
-            else
-                stopBang()
-            end
+            if state then startBang() else stopBang() end
         end,
     })
 
     BangTab:Input({
-        Title = "动作速度",
-        Desc = "实时调整 Bang 动画播放速度",
-        Placeholder = "1",
-        Value = "1",
+        Title = "动作速度", Desc = "实时调整 Bang 动画播放速度", Placeholder = "1", Value = "1",
         Callback = function(text)
             local n = tonumber(text)
             if n and n > 0 then
                 CFG.AnimSpeed = math.clamp(n, 0.1, 5)
-
-                -- 当前 Bang 标签页自己的动画
                 if CFG.MainTrack then
                     pcall(function() CFG.MainTrack:AdjustSpeed(CFG.AnimSpeed) end)
                 end
-
-                -- 吸附里那套开源 BANG 动作的动画
                 if getgenv().BangAnim then
                     getgenv().BangAnim.SetSpeed(CFG.AnimSpeed)
                 end
@@ -556,9 +842,7 @@ do
 
     BangTab:Space()
     BangTab:Button({
-        Title = "停止并清理",
-        Desc = "关闭 Bang 动作并停止动画",
-        Icon = "square",
+        Title = "停止并清理", Desc = "关闭 Bang 动作并停止动画", Icon = "square",
         Callback = function()
             stopBang()
             if BangToggle then pcall(function() BangToggle:Set(false) end) end
@@ -578,43 +862,20 @@ do
         end
     end)
 end
--- ============ Bang 动作标签页结束 ============
 
--- ============ 第 6/18 段 ============
-local NoticeTab = Window:Tab({
-    Title = "公告",
-    Icon = "megaphone",
-    Locked = false,
-})
-NoticeTab:Paragraph({
-    Title = "欢迎使用",
-    Desc = "NUL私人脚本",
-})
-local plr = game.Players.LocalPlayer
+local NoticeTab = Window:Tab({ Title = "公告", Icon = "megaphone", Locked = false })
+NoticeTab:Paragraph({ Title = "欢迎使用", Desc = "NUL私人脚本" })
 NoticeTab:Paragraph({
     Title = "玩家信息",
-    Desc = "用户名: " .. plr.Name .. "\n显示名称: " .. plr.DisplayName .. "\n账号年龄: " .. plr.AccountAge .. " 天\n用户ID: " .. plr.UserId,
-    Image = "user",
-    ImageSize = 20
+    Desc = "用户名: " .. LP.Name .. "\n显示名称: " .. LP.DisplayName .. "\n账号年龄: " .. LP.AccountAge .. " 天\n用户ID: " .. LP.UserId,
+    Image = "user", ImageSize = 20
 })
--- 第 6/18 段结束
 
--- ============ 第 7/18 段 ============
-local FlyTab = Window:Tab({
-    Title = "通用功能",
-    Icon = "plane",
-    Locked = false,
-})
+local FlyTab = Window:Tab({ Title = "通用功能", Icon = "plane", Locked = false })
 
 do
-    local Players    = game:GetService("Players")
-    local RunService = game:GetService("RunService")
-    local UIS        = game:GetService("UserInputService")
-    local LP         = Players.LocalPlayer
-
     local CONFIG = { Enabled = false, FlySpeed = 50, Speed = 1 }
     local STATE  = { Flying = false, Connection = nil, TPConnection = nil }
-
     local SpeedValue = 100
     local SpeedConn = nil
 
@@ -625,32 +886,22 @@ do
             local char = LP.Character
             local hum = char and char:FindFirstChildOfClass("Humanoid")
             if char and hum and hum.Parent and hum.MoveDirection.Magnitude > 0 then
-                for _ = 1, CONFIG.Speed do
-                    char:TranslateBy(hum.MoveDirection)
-                end
+                for _ = 1, CONFIG.Speed do char:TranslateBy(hum.MoveDirection) end
             end
         end)
     end
 
     local function stopTPWalk()
-        if STATE.TPConnection then
-            STATE.TPConnection:Disconnect()
-            STATE.TPConnection = nil
-        end
+        if STATE.TPConnection then STATE.TPConnection:Disconnect(); STATE.TPConnection = nil end
     end
 
     local function stopFly()
         STATE.Flying = false
-        if STATE.Connection then
-            STATE.Connection:Disconnect()
-            STATE.Connection = nil
-        end
+        if STATE.Connection then STATE.Connection:Disconnect(); STATE.Connection = nil end
         local char = LP.Character
         if char then
             local hum = char:FindFirstChildOfClass("Humanoid")
-            if hum then
-                pcall(function() hum:ChangeState(Enum.HumanoidStateType.Running) end)
-            end
+            if hum then pcall(function() hum:ChangeState(Enum.HumanoidStateType.Running) end) end
             if char:FindFirstChild("Animate") then char.Animate.Disabled = false end
         end
     end
@@ -661,97 +912,62 @@ do
         local hum = char:FindFirstChildOfClass("Humanoid")
         local hrp = char:FindFirstChild("HumanoidRootPart")
         if not (hum and hrp) then return end
-
         if char:FindFirstChild("Animate") then char.Animate.Disabled = true end
         pcall(function() hum:ChangeState(Enum.HumanoidStateType.Physics) end)
-
         STATE.Flying = true
-
         STATE.Connection = RunService.RenderStepped:Connect(function(dt)
             if not STATE.Flying then return end
             local char = LP.Character
             local hrp = char and char:FindFirstChild("HumanoidRootPart")
             if not hrp then return end
-
             local cam = workspace.CurrentCamera.CFrame
             local moveVector = Vector3.zero
-
             if UIS:IsKeyDown(Enum.KeyCode.W) then moveVector += cam.LookVector end
             if UIS:IsKeyDown(Enum.KeyCode.S) then moveVector -= cam.LookVector end
             if UIS:IsKeyDown(Enum.KeyCode.A) then moveVector -= cam.RightVector end
             if UIS:IsKeyDown(Enum.KeyCode.D) then moveVector += cam.RightVector end
             if UIS:IsKeyDown(Enum.KeyCode.Space) then moveVector += Vector3.new(0, 1, 0) end
             if UIS:IsKeyDown(Enum.KeyCode.LeftShift) then moveVector -= Vector3.new(0, 1, 0) end
-
             if moveVector.Magnitude > 0 then
                 moveVector = moveVector.Unit
                 hrp.CFrame = hrp.CFrame + (moveVector * CONFIG.FlySpeed * dt)
             end
-
             hrp.AssemblyLinearVelocity = Vector3.zero
         end)
     end
 
-    LP.CharacterAdded:Connect(function()
-        stopFly()
-        stopTPWalk()
-    end)
+    LP.CharacterAdded:Connect(function() stopFly(); stopTPWalk() end)
 
     local FlyToggle
     FlyToggle = FlyTab:Toggle({
-        Title = "启用飞行 (CFrame绕过)",
-        Desc = "纯坐标平移，不生成物理组件，更难被检测",
+        Title = "启用飞行 (CFrame绕过)", Desc = "纯坐标平移，不生成物理组件，更难被检测",
         Value = false,
         Callback = function(state)
             CONFIG.Enabled = state
-            if state then
-                startFly()
-                startTPWalk()
-            else
-                stopFly()
-                stopTPWalk()
-            end
+            if state then startFly(); startTPWalk() else stopFly(); stopTPWalk() end
         end,
     })
 
     FlyTab:Input({
-        Title = "飞行速度",
-        Desc = "建议 30~100，太快可能被服务器拉回",
-        Placeholder = "50",
-        Value = "50",
-        Callback = function(text)
-            local n = tonumber(text)
-            if n then CONFIG.FlySpeed = math.clamp(n, 10, 500) end
-        end,
+        Title = "飞行速度", Desc = "建议 30~100，太快可能被服务器拉回", Placeholder = "50", Value = "50",
+        Callback = function(text) local n = tonumber(text); if n then CONFIG.FlySpeed = math.clamp(n, 10, 500) end end,
     })
 
     FlyTab:Input({
-        Title = "地面加速倍率",
-        Placeholder = "1",
-        Value = "1",
-        Callback = function(text)
-            local n = tonumber(text)
-            if n then CONFIG.Speed = math.clamp(math.floor(n), 1, 20) end
-        end,
+        Title = "地面加速倍率", Placeholder = "1", Value = "1",
+        Callback = function(text) local n = tonumber(text); if n then CONFIG.Speed = math.clamp(math.floor(n), 1, 20) end end,
     })
 
     FlyTab:Space()
 
     FlyTab:Input({
-        Title = "行走加速数值",
-        Desc = "建议 50~150，配合执行器 hookmetamethod",
-        Placeholder = "100",
-        Value = "100",
-        Callback = function(text)
-            local n = tonumber(text)
-            if n then SpeedValue = n end
-        end,
+        Title = "行走加速数值", Desc = "建议 50~150，配合执行器 hookmetamethod", Placeholder = "100", Value = "100",
+        Callback = function(text) local n = tonumber(text); if n then SpeedValue = n end end,
     })
 
     local SpeedToggle
     SpeedToggle = FlyTab:Toggle({
-        Title = "暴力加速 (尝试绕过)",
-        Value = false,
+        Title = "暴力加速 (尝试绕过)", Value = false,
         Callback = function(state)
             if state then
                 if not hookmetamethod or not newcclosure then
@@ -759,7 +975,6 @@ do
                     if SpeedToggle then pcall(function() SpeedToggle:Set(false) end) end
                     return
                 end
-
                 local oldIndex
                 local newIndex = function(self, key, value)
                     if key == "WalkSpeed" then
@@ -771,7 +986,6 @@ do
                     return oldIndex(self, key, value)
                 end
                 oldIndex = hookmetamethod(game, "__newindex", newcclosure(newIndex))
-
                 if SpeedConn then SpeedConn:Disconnect() end
                 SpeedConn = RunService.Heartbeat:Connect(function()
                     local char = LP.Character
@@ -789,9 +1003,7 @@ do
 
     FlyTab:Space()
     FlyTab:Button({
-        Title = "向上传送",
-        Desc = "点击后向上移动 5 格",
-        Icon = "arrow-up",
+        Title = "向上传送", Desc = "点击后向上移动 5 格", Icon = "arrow-up",
         Callback = function()
             local char = LP.Character
             local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -800,9 +1012,7 @@ do
     })
 
     FlyTab:Button({
-        Title = "向下传送",
-        Desc = "点击后向下移动 5 格",
-        Icon = "arrow-down",
+        Title = "向下传送", Desc = "点击后向下移动 5 格", Icon = "arrow-down",
         Callback = function()
             local char = LP.Character
             local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -812,15 +1022,12 @@ do
 
     FlyTab:Space()
     FlyTab:Button({
-        Title = "紧急停止",
-        Desc = "关闭所有功能并恢复状态",
-        Icon = "square",
+        Title = "紧急停止", Desc = "关闭所有功能并恢复状态", Icon = "square",
         Callback = function()
             CONFIG.Enabled = false
             if FlyToggle then pcall(function() FlyToggle:Set(false) end) end
             if SpeedToggle then pcall(function() SpeedToggle:Set(false) end) end
-            stopFly()
-            stopTPWalk()
+            stopFly(); stopTPWalk()
             if SpeedConn then SpeedConn:Disconnect(); SpeedConn = nil end
             local hum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
             if hum then hum.WalkSpeed = 16 end
@@ -828,12 +1035,10 @@ do
         end,
     })
 end
--- 第 7/18 段结束
 
--- ============ 开源 BANG 动作模块 ============
-local BangPlayers    = game:GetService("Players")
-local BangRunService = game:GetService("RunService")
-local BangLP         = BangPlayers.LocalPlayer
+local BangPlayers    = Players
+local BangRunService = RunService
+local BangLP         = LP
 
 local BangAnimCfg = { Play = true, Speed = 1 }
 local BangState = { Track = nil, Anim = nil }
@@ -855,19 +1060,16 @@ local function playBangAnim()
     local myChar = BangLP.Character
     local hum = myChar and myChar:FindFirstChildOfClass("Humanoid")
     if not hum then return end
-
     local bangAnim = Instance.new("Animation")
     if hum.RigType ~= Enum.HumanoidRigType.R15 then
-        bangAnim.AnimationId = "rbxassetid://148840371"   -- R6
+        bangAnim.AnimationId = "rbxassetid://148840371"
     else
-        bangAnim.AnimationId = "rbxassetid://5918726674"  -- R15
+        bangAnim.AnimationId = "rbxassetid://5918726674"
     end
-
     local animator = hum:FindFirstChildOfClass("Animator")
     if not animator then
         animator = Instance.new("Animator", hum)
     end
-
     local okAnim, bangTrack = pcall(function()
         return animator:LoadAnimation(bangAnim)
     end)
@@ -908,19 +1110,15 @@ getgenv().BangAnim = {
     SetEnabled = setBangEnabled,
     SetSpeed = setBangSpeed,
 }
--- ============ 开源 BANG 动作模块结束 ============
 
--- ============ 第 8/18 段：吸附 ============
-local OrbitTab = Window:Tab({
-    Title = "吸附",
-    Icon = "magnet",
-    Locked = false,
-})
+local OrbitTab = Window:Tab({ Title = "吸附", Icon = "magnet", Locked = false })
 
 do
-    local Players    = game:GetService("Players")
-    local RunService = game:GetService("RunService")
-    local LP         = Players.LocalPlayer
+    local CONFIG = {
+        Enabled = false, Mode = "上", AttachDistance = 5,
+        OrbitRadius = 8, OrbitSpeed = 180, ShowBox = true, TargetName = nil,
+    }
+    local STATE = { Target = nil, Root = nil, Hum = nil, OrbitAngle = 0, LastTime = tick(), Box = nil }
 
     local function getGuiParent()
         if type(gethui) == "function" then
@@ -937,12 +1135,6 @@ do
         return LP:WaitForChild("PlayerGui")
     end
 
-    local CONFIG = {
-        Enabled = false, Mode = "上", AttachDistance = 5,
-        OrbitRadius = 8, OrbitSpeed = 180, ShowBox = true, TargetName = nil,
-    }
-    local STATE = { Target = nil, Root = nil, Hum = nil, OrbitAngle = 0, LastTime = tick(), Box = nil }
-
     local function ensureBox()
         if STATE.Box and STATE.Box.Parent then return STATE.Box end
         local bb = Instance.new("BillboardGui")
@@ -952,7 +1144,6 @@ do
         bb.LightInfluence = 0
         bb.Enabled = false
         bb.Parent = getGuiParent()
-
         local function line(size, pos)
             local f = Instance.new("Frame")
             f.BackgroundColor3 = Color3.fromRGB(255, 60, 60)
@@ -1117,8 +1308,7 @@ do
 
     local OrbitToggle
     OrbitToggle = OrbitTab:Toggle({
-        Title = "启用吸附",
-        Desc = "无延迟吸附",
+        Title = "启用吸附", Desc = "无延迟吸附",
         Value = CONFIG.Enabled,
         Callback = function(state)
             CONFIG.Enabled = state
@@ -1135,8 +1325,7 @@ do
 
     local TargetDropdown
     TargetDropdown = OrbitTab:Dropdown({
-        Title = "选择目标",
-        Desc = "选择要吸附的玩家",
+        Title = "选择目标", Desc = "选择要吸附的玩家",
         Values = playerNames(),
         Value = CONFIG.TargetName,
         Callback = function(v)
@@ -1151,8 +1340,7 @@ do
     })
 
     OrbitTab:Button({
-        Title = "刷新玩家列表",
-        Desc = "重新刷新",
+        Title = "刷新玩家列表", Desc = "重新刷新",
         Callback = function()
             local names = playerNames()
             if TargetDropdown then
@@ -1163,8 +1351,7 @@ do
     })
 
     OrbitTab:Button({
-        Title = "清除选择",
-        Desc = "取消目标",
+        Title = "清除选择", Desc = "取消目标",
         Callback = function()
             CONFIG.TargetName = nil
             clearTarget()
@@ -1173,49 +1360,29 @@ do
     })
 
     OrbitTab:Dropdown({
-        Title = "吸附模式",
-        Desc = "选择方向",
+        Title = "吸附模式", Desc = "选择方向",
         Values = { "上", "下", "左", "右", "前", "后", "环绕" },
         Value = CONFIG.Mode,
         Callback = function(v) CONFIG.Mode = v end,
     })
 
     OrbitTab:Input({
-        Title = "吸附距离",
-        Desc = "上下左右前后的距离",
-        Placeholder = "5",
-        Value = tostring(CONFIG.AttachDistance),
-        Callback = function(text)
-            local n = tonumber(text)
-            if n then CONFIG.AttachDistance = math.clamp(n, 1, 30) end
-        end,
+        Title = "吸附距离", Desc = "上下左右前后的距离", Placeholder = "5", Value = tostring(CONFIG.AttachDistance),
+        Callback = function(text) local n = tonumber(text); if n then CONFIG.AttachDistance = math.clamp(n, 1, 30) end end,
     })
 
     OrbitTab:Input({
-        Title = "环绕半径",
-        Desc = "仅环绕模式",
-        Placeholder = "8",
-        Value = tostring(CONFIG.OrbitRadius),
-        Callback = function(text)
-            local n = tonumber(text)
-            if n then CONFIG.OrbitRadius = math.clamp(n, 1, 30) end
-        end,
+        Title = "环绕半径", Desc = "仅环绕模式", Placeholder = "8", Value = tostring(CONFIG.OrbitRadius),
+        Callback = function(text) local n = tonumber(text); if n then CONFIG.OrbitRadius = math.clamp(n, 1, 30) end end,
     })
 
     OrbitTab:Input({
-        Title = "环绕速度",
-        Desc = "仅环绕模式",
-        Placeholder = "180",
-        Value = tostring(CONFIG.OrbitSpeed),
-        Callback = function(text)
-            local n = tonumber(text)
-            if n then CONFIG.OrbitSpeed = math.clamp(math.floor(n), 30, 720) end
-        end,
+        Title = "环绕速度", Desc = "仅环绕模式", Placeholder = "180", Value = tostring(CONFIG.OrbitSpeed),
+        Callback = function(text) local n = tonumber(text); if n then CONFIG.OrbitSpeed = math.clamp(math.floor(n), 30, 720) end end,
     })
 
     OrbitTab:Toggle({
-        Title = "显示框",
-        Value = CONFIG.ShowBox,
+        Title = "显示框", Value = CONFIG.ShowBox,
         Callback = function(s)
             CONFIG.ShowBox = s
             if s and STATE.Target then
@@ -1233,34 +1400,15 @@ do
         end
         clearTarget()
     end)
-
-    print("开启")
 end
 
-WindUI:Notify({
-    Title = "公告",
-    Content = "此为二改脚本",
-    Duration = 3,
-    Icon = "bell-ring",
-})
--- 第 8/18 段结束
+WindUI:Notify({ Title = "公告", Content = "此为二改脚本", Duration = 3, Icon = "bell-ring" })
 
--- ============ 第 9/18 段 ============
-local OtherScriptsTab = Window:Tab({
-    Title = "其他脚本",
-    Icon = "file-code",
-    Locked = false,
-})
+local OtherScriptsTab = Window:Tab({ Title = "其他脚本", Icon = "file-code", Locked = false })
 
-OtherScriptsTab:Paragraph({
-    Title = "夜脚本",
-    Desc = "点击下方按钮加载脚本",
-})
-
+OtherScriptsTab:Paragraph({ Title = "夜脚本", Desc = "点击下方按钮加载脚本" })
 OtherScriptsTab:Button({
-    Title = "夜脚本",
-    Desc = "执行远程脚本",
-    Icon = "download",
+    Title = "夜脚本", Desc = "执行远程脚本", Icon = "download",
     Callback = function()
         local ok, err = pcall(function()
             loadstring(game:HttpGet("https://raw.githubusercontent.com/ylt410/roblox-Script/refs/heads/main/yejiaoben"))()
@@ -1274,15 +1422,9 @@ OtherScriptsTab:Button({
 })
 
 OtherScriptsTab:Space()
-OtherScriptsTab:Paragraph({
-    Title = "皮脚本",
-    Desc = "QQ群 711757444",
-})
-
+OtherScriptsTab:Paragraph({ Title = "皮脚本", Desc = "QQ群 711757444" })
 OtherScriptsTab:Button({
-    Title = "皮脚本",
-    Desc = "执行远程脚本",
-    Icon = "download",
+    Title = "皮脚本", Desc = "执行远程脚本", Icon = "download",
     Callback = function()
         local ok, err = pcall(function()
             getgenv().XiaoPi = "皮脚本QQ群711757444"
@@ -1297,15 +1439,9 @@ OtherScriptsTab:Button({
 })
 
 OtherScriptsTab:Space()
-OtherScriptsTab:Paragraph({
-    Title = "TSB Revenant",
-    Desc = "The Strongest Battlegrounds - Revenant",
-})
-
+OtherScriptsTab:Paragraph({ Title = "TSB Revenant", Desc = "The Strongest Battlegrounds - Revenant" })
 OtherScriptsTab:Button({
-    Title = "加载 TSB Revenant",
-    Desc = "执行远程脚本",
-    Icon = "download",
+    Title = "加载 TSB Revenant", Desc = "执行远程脚本", Icon = "download",
     Callback = function()
         local ok, err = pcall(function()
             loadstring(game:HttpGet("https://scriptblox.com/raw/The-Strongest-Battlegrounds-Revenant-227279"))()
@@ -1317,41 +1453,292 @@ OtherScriptsTab:Button({
         end
     end,
 })
--- 第 9/18 段结束
 
--- ============ 第 10/18 段：无延迟甩飞 ============
-local NoDelayFlingTab = Window:Tab({
-    Title = "无延迟甩飞",
-    Icon = "wind",
-    Locked = false,
-})
-
+local NoCollideFling = {}
 do
-    local Players    = game:GetService("Players")
-    local RunService = game:GetService("RunService")
-    local LP         = Players.LocalPlayer
-
     local CFG = {
-        Target       = nil,
-        Enabled      = false,
-        Power        = 5000,
-        Interval     = 0.03,
-        Mode         = "抖动",
-        Restore      = true,
-        AllPlayers   = false,
-        FlingDuration = 4,
+        Enabled = false, Target = nil, Power = 20000, Interval = 0.01,
+        Mode = "旋转", Restore = true, AllPlayers = false, FlingDuration = 4,
     }
-    local ST = {
-        conn = nil,
-        origPos = nil,
-        origRepRoot = nil,
-    }
+    local ST = { conn = nil, origPos = nil, origRepRoot = nil, origHipHeight = nil, origParts = {} }
 
-    local function getChar(p)
-        local c = p and p.Character
-        if c and c.Parent then return c end
+    local function getChar(p) local c = p and p.Character; return (c and c.Parent) and c or nil end
+    local function getHRP(c) return c and c:FindFirstChild("HumanoidRootPart") end
+    local function getHum(c) return c and c:FindFirstChildOfClass("Humanoid") end
+
+    local function setRepRoot(inst, target)
+        if type(sethiddenproperty) ~= "function" then return end
+        local IH = getrenv and getrenv().InstanceHandle
+        if IH then
+            local ok = pcall(sethiddenproperty, inst, "PhysicsRepRootRef", IH.new(target))
+            if ok then return end
+        end
+        pcall(sethiddenproperty, inst, "PhysicsRepRootPart", target)
+    end
+
+    local function getRepRoot(inst)
+        if type(gethiddenproperty) ~= "function" then return nil end
+        local ok, res = pcall(gethiddenproperty, inst, "PhysicsRepRootPart")
+        if ok and typeof(res) == "Instance" then return res end
         return nil
     end
+
+    local function disableAllCollisions(char)
+        ST.origParts = {}
+        for _, part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") then
+                ST.origParts[part] = { collide = part.CanCollide, massless = part.Massless }
+                part.CanCollide = false
+                part.Massless = true
+                part.CanQuery = false
+                part.CanTouch = false
+            end
+        end
+    end
+
+    local function restoreAllCollisions(char)
+        for part, orig in pairs(ST.origParts) do
+            if part and part.Parent then
+                pcall(function()
+                    part.CanCollide = orig.collide
+                    part.Massless = orig.massless
+                end)
+            end
+        end
+        ST.origParts = {}
+    end
+
+    local function stopFling()
+        CFG.Enabled = false
+        if ST.conn then ST.conn:Disconnect(); ST.conn = nil end
+        local myChar = getChar(LP)
+        local myHRP  = getHRP(myChar)
+        local hum    = getHum(myChar)
+        if myHRP then
+            myHRP.AssemblyLinearVelocity = Vector3.zero
+            myHRP.AssemblyAngularVelocity = Vector3.zero
+            setRepRoot(myHRP, ST.origRepRoot or myHRP)
+        end
+        if hum then
+            pcall(function()
+                hum.PlatformStand = false
+                hum.AutoRotate = true
+                if ST.origHipHeight then hum.HipHeight = ST.origHipHeight end
+            end)
+        end
+        if myChar then restoreAllCollisions(myChar) end
+        if CFG.Restore and ST.origPos and myHRP then myHRP.CFrame = ST.origPos end
+        ST.origPos, ST.origRepRoot, ST.origHipHeight = nil, nil, nil
+    end
+
+    local function startFling()
+        if not CFG.Target and not CFG.AllPlayers then return false, "请先选择目标" end
+        local myChar = getChar(LP)
+        local myHRP  = getHRP(myChar)
+        local hum    = getHum(myChar)
+        if not (myHRP and hum) then return false, "自己没有角色" end
+        if not CFG.AllPlayers and not getHRP(getChar(CFG.Target)) then
+            return false, "目标没有角色"
+        end
+
+        stopFling()
+        CFG.Enabled = true
+        ST.origPos = myHRP.CFrame
+        ST.origRepRoot = getRepRoot(myHRP) or myHRP
+        ST.origHipHeight = hum.HipHeight
+
+        disableAllCollisions(myChar)
+        pcall(function()
+            hum.AutoRotate = false
+            hum.PlatformStand = true
+            hum.HipHeight = 0.001
+        end)
+
+        local tickCounter = 0
+        local currentIndex = 1
+        local targetStartTime = tick()
+
+        ST.conn = RunService.Heartbeat:Connect(function()
+            if not CFG.Enabled then return end
+            local myChar2 = getChar(LP)
+            local myHRP2  = getHRP(myChar2)
+            if not myHRP2 then stopFling(); return end
+
+            tickCounter += 1
+            local power = CFG.Power
+
+            local targets = {}
+            if CFG.AllPlayers then
+                for _, p in ipairs(Players:GetPlayers()) do
+                    if p ~= LP then
+                        local tHRP = getHRP(getChar(p))
+                        if tHRP then targets[#targets + 1] = tHRP end
+                    end
+                end
+            else
+                local tHRP = getHRP(getChar(CFG.Target))
+                if tHRP then targets[1] = tHRP end
+            end
+            if #targets == 0 then stopFling(); return end
+
+            local tHRP2
+            if CFG.AllPlayers then
+                local now = tick()
+                if now - targetStartTime >= CFG.FlingDuration then
+                    targetStartTime = now
+                    currentIndex += 1
+                    if currentIndex > #targets then currentIndex = 1 end
+                end
+                if currentIndex > #targets then currentIndex = 1 end
+                tHRP2 = targets[currentIndex]
+            else
+                tHRP2 = targets[1]
+            end
+
+            if CFG.Mode == "旋转" then
+                myHRP2.CFrame = tHRP2.CFrame
+                myHRP2.AssemblyAngularVelocity = Vector3.new(power, power, power)
+                myHRP2.AssemblyLinearVelocity = Vector3.zero
+            elseif CFG.Mode == "抖动" then
+                local angle = tick() * 60
+                local offset = CFrame.new(math.cos(angle) * 2, math.sin(angle * 1.3) * 2, math.sin(angle) * 2)
+                myHRP2.CFrame = tHRP2.CFrame * offset
+                myHRP2.AssemblyAngularVelocity = Vector3.new(power, power, power)
+                myHRP2.AssemblyLinearVelocity = Vector3.new(
+                    math.random(-power, power), math.random(-power, power), math.random(-power, power)
+                ) * 0.01
+            elseif CFG.Mode == "瞬移" then
+                local offset = CFrame.new(math.random(-3, 3), math.random(-3, 3), math.random(-3, 3))
+                myHRP2.CFrame = tHRP2.CFrame * offset
+                myHRP2.AssemblyAngularVelocity = Vector3.new(power, power, power)
+            end
+
+            setRepRoot(myHRP2, tHRP2)
+
+            if tickCounter % math.max(1, math.floor(CFG.Interval / 0.016)) == 0 then
+                myHRP2.AssemblyLinearVelocity = Vector3.zero
+            end
+        end)
+        return true
+    end
+
+    function NoCollideFling:SetTarget(p) CFG.Target = p end
+    function NoCollideFling:SetAllPlayers(b) CFG.AllPlayers = b end
+    function NoCollideFling:SetPower(n) CFG.Power = math.clamp(n, 100, 50000) end
+    function NoCollideFling:SetInterval(n) CFG.Interval = math.clamp(n, 0.005, 0.2) end
+    function NoCollideFling:SetMode(m) CFG.Mode = m end
+    function NoCollideFling:SetRestore(b) CFG.Restore = b end
+    function NoCollideFling:SetDuration(n) CFG.FlingDuration = math.clamp(n, 1, 30) end
+    function NoCollideFling:Start() return startFling() end
+    function NoCollideFling:Stop() stopFling() end
+    function NoCollideFling:IsRunning() return CFG.Enabled end
+
+    getgenv().NoCollideFling = NoCollideFling
+    LP.CharacterAdded:Connect(function() stopFling() end)
+end
+
+local FlingTab = Window:Tab({ Title = "无碰撞甩飞", Icon = "wind", Locked = false })
+
+FlingTab:Paragraph({ Title = "说明", Desc = "关闭本地所有零件碰撞 + 高速角速度甩飞，视觉无碰撞箱" })
+
+local FlingTargetDropdown
+FlingTargetDropdown = FlingTab:Dropdown({
+    Title = "选择目标", Desc = "要甩飞的玩家",
+    Values = (function()
+        local t = {}
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= LP then t[#t + 1] = p.Name end
+        end
+        table.sort(t)
+        return t
+    end)(),
+    Callback = function(v)
+        local p = v and Players:FindFirstChild(v)
+        getgenv().NoCollideFling:SetTarget(p)
+    end,
+})
+
+FlingTab:Button({
+    Title = "刷新玩家列表", Icon = "refresh-cw",
+    Callback = function()
+        local names = {}
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= LP then names[#names + 1] = p.Name end
+        end
+        table.sort(names)
+        pcall(function() FlingTargetDropdown:Refresh(names) end)
+        pcall(function() FlingTargetDropdown:SetValues(names) end)
+    end,
+})
+
+FlingTab:Toggle({
+    Title = "全部甩飞", Desc = "轮流甩飞所有玩家，每个持续 4 秒",
+    Value = false,
+    Callback = function(s) getgenv().NoCollideFling:SetAllPlayers(s) end,
+})
+
+FlingTab:Input({
+    Title = "每个玩家甩飞时长", Desc = "全部甩飞模式下，每个玩家持续甩多少秒",
+    Placeholder = "4", Value = "4",
+    Callback = function(v) local n = tonumber(v); if n then getgenv().NoCollideFling:SetDuration(n) end end,
+})
+
+FlingTab:Dropdown({
+    Title = "甩飞模式", Values = { "旋转", "抖动", "瞬移" }, Value = "旋转",
+    Callback = function(v) getgenv().NoCollideFling:SetMode(v) end,
+})
+
+FlingTab:Input({
+    Title = "力度", Desc = "角速度强度，建议 5000~20000",
+    Placeholder = "20000", Value = "20000",
+    Callback = function(v) local n = tonumber(v); if n then getgenv().NoCollideFling:SetPower(n) end end,
+})
+
+FlingTab:Input({
+    Title = "间隔", Desc = "速度清零间隔（秒），越小越猛",
+    Placeholder = "0.01", Value = "0.01",
+    Callback = function(v) local n = tonumber(v); if n then getgenv().NoCollideFling:SetInterval(n) end end,
+})
+
+FlingTab:Toggle({
+    Title = "结束时回原位", Value = true,
+    Callback = function(s) getgenv().NoCollideFling:SetRestore(s) end,
+})
+
+FlingTab:Space()
+FlingTab:Toggle({
+    Title = "启用无碰撞甩飞", Desc = "开启后立即开始甩飞目标",
+    Value = false,
+    Callback = function(s)
+        if s then
+            local ok, err = getgenv().NoCollideFling:Start()
+            if not ok then
+                WindUI:Notify({ Title = "失败", Content = tostring(err), Icon = "x", Duration = 3 })
+            end
+        else
+            getgenv().NoCollideFling:Stop()
+        end
+    end,
+})
+
+FlingTab:Button({
+    Title = "紧急停止", Desc = "立即停止并恢复自己", Icon = "square",
+    Callback = function()
+        getgenv().NoCollideFling:Stop()
+        WindUI:Notify({ Title = "已停止", Content = "无碰撞甩飞已关闭", Icon = "check", Duration = 2 })
+    end,
+})
+
+local NoDelayFlingTab = Window:Tab({ Title = "普通甩飞", Icon = "wind", Locked = false })
+
+do
+    local CFG = {
+        Target = nil, Enabled = false, Power = 5000, Interval = 0.03,
+        Mode = "抖动", Restore = true, AllPlayers = false, FlingDuration = 4,
+    }
+    local ST = { conn = nil, origPos = nil, origRepRoot = nil }
+
+    local function getChar(p) local c = p and p.Character; return (c and c.Parent) and c or nil end
     local function getHRP(c) return c and c:FindFirstChild("HumanoidRootPart") end
     local function getHum(c) return c and c:FindFirstChildOfClass("Humanoid") end
 
@@ -1375,17 +1762,12 @@ do
     local function stopFling()
         CFG.Enabled = false
         if ST.conn then ST.conn:Disconnect(); ST.conn = nil end
-
         local myHRP = getHRP(getChar(LP))
         local hum   = getHum(getChar(LP))
         if myHRP then
             myHRP.AssemblyLinearVelocity = Vector3.zero
             myHRP.AssemblyAngularVelocity = Vector3.zero
-            if ST.origRepRoot then
-                setRepRoot(myHRP, ST.origRepRoot)
-            else
-                setRepRoot(myHRP, myHRP)
-            end
+            setRepRoot(myHRP, ST.origRepRoot or myHRP)
         end
         if hum then
             pcall(function()
@@ -1393,42 +1775,17 @@ do
                 hum.AutoRotate = true
             end)
         end
-        if CFG.Restore and ST.origPos and myHRP then
-            myHRP.CFrame = ST.origPos
-        end
+        if CFG.Restore and ST.origPos and myHRP then myHRP.CFrame = ST.origPos end
         ST.origPos = nil
         ST.origRepRoot = nil
     end
 
     local function startFling()
-        if not CFG.Target and not CFG.AllPlayers then
-            WindUI:Notify({ Title = "失败", Content = "请先选择目标", Icon = "alert-triangle", Duration = 3 })
-            return
-        end
+        if not CFG.Target and not CFG.AllPlayers then return false, "请先选择目标" end
         local myChar = getChar(LP)
         local myHRP  = getHRP(myChar)
         local hum    = getHum(myChar)
-        if not (myHRP and hum) then
-            WindUI:Notify({ Title = "失败", Content = "自己没有角色", Icon = "x", Duration = 3 })
-            return
-        end
-
-        if CFG.AllPlayers then
-            local any = false
-            for _, p in ipairs(Players:GetPlayers()) do
-                if p ~= LP and getHRP(getChar(p)) then any = true; break end
-            end
-            if not any then
-                WindUI:Notify({ Title = "失败", Content = "没有可甩飞的其他玩家", Icon = "alert-triangle", Duration = 3 })
-                return
-            end
-        else
-            local tHRP = getHRP(getChar(CFG.Target))
-            if not tHRP then
-                WindUI:Notify({ Title = "失败", Content = "目标没有角色", Icon = "x", Duration = 3 })
-                return
-            end
-        end
+        if not (myHRP and hum) then return false, "自己没有角色" end
 
         stopFling()
         CFG.Enabled = true
@@ -1436,9 +1793,7 @@ do
         ST.origRepRoot = getRepRoot(myHRP) or myHRP
 
         for _, part in ipairs(myChar:GetDescendants()) do
-            if part:IsA("BasePart") then
-                part.CanCollide = false
-            end
+            if part:IsA("BasePart") then part.CanCollide = false end
         end
         pcall(function()
             hum.AutoRotate = false
@@ -1446,104 +1801,39 @@ do
         end)
 
         local tickCounter = 0
-        local currentIndex = 1
-        local targetStartTime = tick()
-
         ST.conn = RunService.Heartbeat:Connect(function()
             if not CFG.Enabled then return end
-            local myChar2 = getChar(LP)
-            local myHRP2  = getHRP(myChar2)
-            if not myHRP2 then
-                stopFling()
-                return
-            end
-
+            local myHRP2 = getHRP(getChar(LP))
+            if not myHRP2 then stopFling(); return end
             tickCounter += 1
-            local power = CFG.Power
-
             local targets = {}
             if CFG.AllPlayers then
                 for _, p in ipairs(Players:GetPlayers()) do
                     if p ~= LP then
-                        local tHRP = getHRP(getChar(p))
-                        if tHRP then targets[#targets + 1] = tHRP end
+                        local t = getHRP(getChar(p))
+                        if t then targets[#targets + 1] = t end
                     end
                 end
             else
-                local tHRP = getHRP(getChar(CFG.Target))
-                if tHRP then targets[1] = tHRP end
+                local t = getHRP(getChar(CFG.Target))
+                if t then targets[1] = t end
             end
-
-            if #targets == 0 then
-                stopFling()
-                return
-            end
-
-            local tHRP2
-            if CFG.AllPlayers then
-                local now = tick()
-                if now - targetStartTime >= CFG.FlingDuration then
-                    targetStartTime = now
-                    currentIndex = currentIndex + 1
-                    if currentIndex > #targets then currentIndex = 1 end
-                end
-                if currentIndex > #targets then currentIndex = 1 end
-                tHRP2 = targets[currentIndex]
-            else
-                tHRP2 = targets[1]
-            end
-
-            if CFG.Mode == "抖动" then
-                local angle = tick() * 60
-                local offset = CFrame.new(
-                    math.cos(angle) * 2,
-                    math.sin(angle * 1.3) * 2,
-                    math.sin(angle) * 2
-                )
-                myHRP2.CFrame = tHRP2.CFrame * offset
-                myHRP2.AssemblyAngularVelocity = Vector3.new(power, power, power)
-                myHRP2.AssemblyLinearVelocity = Vector3.new(
-                    math.random(-power, power),
-                    math.random(-power, power),
-                    math.random(-power, power)
-                ) * 0.01
-            elseif CFG.Mode == "环绕" then
-                local angle = tick() * math.rad(720)
-                local radius = 3
-                local offset = CFrame.new(
-                    math.cos(angle) * radius,
-                    math.sin(angle * 2) * radius,
-                    math.sin(angle) * radius
-                )
-                myHRP2.CFrame = tHRP2.CFrame * offset
-                myHRP2.AssemblyAngularVelocity = Vector3.new(power, power, power)
-            elseif CFG.Mode == "瞬移" then
-                local offset = CFrame.new(
-                    math.random(-3, 3),
-                    math.random(-3, 3),
-                    math.random(-3, 3)
-                )
-                myHRP2.CFrame = tHRP2.CFrame * offset
-                myHRP2.AssemblyAngularVelocity = Vector3.new(power, power, power)
-            end
-
-            setRepRoot(myHRP2, tHRP2)
-
-            if tickCounter % math.max(1, math.floor(CFG.Interval / 0.016)) == 0 then
-                myHRP2.AssemblyLinearVelocity = Vector3.zero
-            end
+            if #targets == 0 then stopFling(); return end
+            local tHRP = targets[1]
+            myHRP2.CFrame = tHRP.CFrame * CFrame.new(0, 0, 2)
+            myHRP2.AssemblyAngularVelocity = Vector3.new(CFG.Power, CFG.Power, CFG.Power)
+            setRepRoot(myHRP2, tHRP)
         end)
+        return true
     end
 
-    NoDelayFlingTab:Paragraph({
-        Title = "说明",
-        Desc = "基于 PhysicsRepRootPart 劫持 + 每帧高速抖动，视觉无延迟甩飞",
-    })
+    function CFG.SetTarget(p) CFG.Target = p end
 
-    local TargetDropdown
-    TargetDropdown = NoDelayFlingTab:Dropdown({
-        Title = "选择目标",
-        Desc = "要甩飞的玩家",
+    NoDelayFlingTab:Paragraph({ Title = "说明", Desc = "普通甩飞，零件可能被墙卡住" })
+
+    local TD
+    TD = NoDelayFlingTab:Dropdown({
+        Title = "选择目标", Desc = "要甩飞的玩家",
         Values = (function()
             local t = {}
             for _, p in ipairs(Players:GetPlayers()) do
@@ -1552,145 +1842,68 @@ do
             table.sort(t)
             return t
         end)(),
-        Callback = function(v)
-            CFG.Target = v and Players:FindFirstChild(v) or nil
-        end,
+        Callback = function(v) CFG.Target = v and Players:FindFirstChild(v) or nil end,
     })
 
     NoDelayFlingTab:Button({
-        Title = "刷新玩家列表",
-        Icon = "refresh-cw",
+        Title = "刷新玩家列表", Icon = "refresh-cw",
         Callback = function()
             local names = {}
             for _, p in ipairs(Players:GetPlayers()) do
                 if p ~= LP then names[#names + 1] = p.Name end
             end
             table.sort(names)
-            pcall(function() TargetDropdown:Refresh(names) end)
-            pcall(function() TargetDropdown:SetValues(names) end)
+            pcall(function() TD:Refresh(names) end)
+            pcall(function() TD:SetValues(names) end)
         end,
     })
 
     NoDelayFlingTab:Toggle({
-        Title = "全部甩飞",
-        Desc = "对所有其他玩家轮流甩飞，每个玩家持续 4 秒",
-        Value = false,
-        Callback = function(s)
-            CFG.AllPlayers = s
-            if s then
-                WindUI:Notify({ Title = "全部甩飞", Content = "已开启，每个玩家甩 4 秒后自动切换", Icon = "check", Duration = 2 })
-            end
-        end,
+        Title = "全部甩飞", Value = false,
+        Callback = function(s) CFG.AllPlayers = s end,
     })
 
     NoDelayFlingTab:Input({
-        Title = "每个玩家甩飞时长",
-        Desc = "全部甩飞模式下，每个玩家持续甩多少秒（默认 4）",
-        Placeholder = "4",
-        Value = "4",
-        Callback = function(v)
-            local n = tonumber(v)
-            if n then CFG.FlingDuration = math.clamp(n, 1, 30) end
-        end,
-    })
-
-    game.Players.PlayerRemoving:Connect(function(player)
-        if CFG.Target == player and not CFG.AllPlayers then
-            CFG.Target = nil
-            if CFG.Enabled then stopFling() end
-        end
-        local names = {}
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p ~= LP then names[#names + 1] = p.Name end
-        end
-        table.sort(names)
-        pcall(function() TargetDropdown:Refresh(names) end)
-        pcall(function() TargetDropdown:SetValues(names) end)
-    end)
-
-    NoDelayFlingTab:Dropdown({
-        Title = "甩飞模式",
-        Values = { "抖动", "环绕", "瞬移" },
-        Value = "抖动",
-        Callback = function(v) CFG.Mode = v end,
-    })
-
-    NoDelayFlingTab:Input({
-        Title = "力度",
-        Desc = "角速度/线速度强度，建议 3000~10000",
-        Placeholder = "5000",
-        Value = "5000",
-        Callback = function(v)
-            local n = tonumber(v)
-            if n then CFG.Power = math.clamp(n, 100, 50000) end
-        end,
-    })
-
-    NoDelayFlingTab:Input({
-        Title = "间隔",
-        Desc = "速度清零间隔（秒），越小越猛",
-        Placeholder = "0.03",
-        Value = "0.03",
-        Callback = function(v)
-            local n = tonumber(v)
-            if n then CFG.Interval = math.clamp(n, 0.01, 0.2) end
-        end,
+        Title = "力度", Placeholder = "5000", Value = "5000",
+        Callback = function(v) local n = tonumber(v); if n then CFG.Power = math.clamp(n, 100, 50000) end end,
     })
 
     NoDelayFlingTab:Toggle({
-        Title = "结束时回原位",
-        Value = true,
+        Title = "结束时回原位", Value = true,
         Callback = function(s) CFG.Restore = s end,
     })
 
     NoDelayFlingTab:Space()
     NoDelayFlingTab:Toggle({
-        Title = "启用无延迟甩飞",
-        Desc = "开启后立即开始甩飞目标",
-        Value = false,
+        Title = "启用普通甩飞", Value = false,
         Callback = function(s)
-            if s then startFling() else stopFling() end
+            if s then
+                local ok, err = startFling()
+                if not ok then WindUI:Notify({ Title = "失败", Content = tostring(err), Icon = "x", Duration = 3 }) end
+            else
+                stopFling()
+            end
         end,
     })
 
     NoDelayFlingTab:Button({
-        Title = "紧急停止",
-        Desc = "立即停止并恢复自己",
-        Icon = "square",
+        Title = "紧急停止", Icon = "square",
         Callback = function()
             stopFling()
-            WindUI:Notify({ Title = "已停止", Content = "无延迟甩飞已关闭", Icon = "check", Duration = 2 })
+            WindUI:Notify({ Title = "已停止", Content = "普通甩飞已关闭", Icon = "check", Duration = 2 })
         end,
     })
 
-    LP.CharacterAdded:Connect(function()
-        stopFling()
-    end)
+    LP.CharacterAdded:Connect(function() stopFling() end)
 end
--- 第 10/18 段结束
 
--- ============ 第 11/18 段：玩家 ESP ============
-local ESPTab = Window:Tab({
-    Title = "玩家 ESP",
-    Icon = "eye",
-    Locked = false,
-})
+local ESPTab = Window:Tab({ Title = "玩家 ESP", Icon = "eye", Locked = false })
 
 do
-    local Players = game:GetService("Players")
-    local RunService = game:GetService("RunService")
-    local LP = Players.LocalPlayer
     local PlayerGui = LP:WaitForChild("PlayerGui")
-
     local ESP = {
-        Enabled = false,
-        ShowOutline = true,
-        ShowName = true,
-        ShowDistance = true,
-        ShowHealth = false,
-        Color = Color3.fromRGB(255, 85, 85),
-        Entries = {},
-        Connections = {},
+        Enabled = false, ShowOutline = true, ShowName = true, ShowDistance = true,
+        ShowHealth = false, Color = Color3.fromRGB(255, 85, 85), Entries = {}, Connections = {},
     }
 
     local function removePlayerESP(player)
@@ -1708,14 +1921,9 @@ do
         local myCharacter = LP.Character
         local myRoot = myCharacter and myCharacter:FindFirstChild("HumanoidRootPart")
         if not (root and myRoot and entry.Label) then return end
-
         local parts = {}
-        if ESP.ShowName then
-            parts[#parts + 1] = player.DisplayName .. "  (" .. player.Name .. ")"
-        end
-        if ESP.ShowDistance then
-            parts[#parts + 1] = tostring(math.floor((root.Position - myRoot.Position).Magnitude + 0.5)) .. " studs"
-        end
+        if ESP.ShowName then parts[#parts + 1] = player.DisplayName .. "  (" .. player.Name .. ")" end
+        if ESP.ShowDistance then parts[#parts + 1] = tostring(math.floor((root.Position - myRoot.Position).Magnitude + 0.5)) .. " studs" end
         if ESP.ShowHealth and humanoid then
             parts[#parts + 1] = "HP: " .. tostring(math.floor(humanoid.Health)) .. "/" .. tostring(math.floor(humanoid.MaxHealth))
         end
@@ -1727,10 +1935,8 @@ do
     local function createPlayerESP(player)
         if player == LP or not ESP.Enabled then return end
         removePlayerESP(player)
-
         local character = player.Character
         if not character then return end
-
         local highlight = Instance.new("Highlight")
         highlight.Name = "NUL_PlayerESP_Highlight"
         highlight.Adornee = character
@@ -1772,11 +1978,7 @@ do
     local function refreshAll()
         for _, player in ipairs(Players:GetPlayers()) do
             if player ~= LP then
-                if ESP.Enabled then
-                    createPlayerESP(player)
-                else
-                    removePlayerESP(player)
-                end
+                if ESP.Enabled then createPlayerESP(player) else removePlayerESP(player) end
             end
         end
     end
@@ -1786,21 +1988,10 @@ do
         refreshAll()
     end
 
-    ESPTab:Paragraph({
-        Title = "玩家透视说明",
-        Desc = "本地显示其他玩家轮廓、名字和距离；只改变你自己的画面。",
-    })
-
+    ESPTab:Paragraph({ Title = "玩家透视说明", Desc = "本地显示其他玩家轮廓、名字和距离；只改变你自己的画面。" })
+    ESPTab:Toggle({ Title = "启用玩家 ESP", Desc = "总开关", Value = false, Callback = setESPEnabled })
     ESPTab:Toggle({
-        Title = "启用玩家 ESP",
-        Desc = "总开关",
-        Value = false,
-        Callback = setESPEnabled,
-    })
-
-    ESPTab:Toggle({
-        Title = "轮廓高亮（隔墙可见）",
-        Value = true,
+        Title = "轮廓高亮（隔墙可见）", Value = true,
         Callback = function(state)
             ESP.ShowOutline = state
             for _, entry in pairs(ESP.Entries) do
@@ -1808,62 +1999,42 @@ do
             end
         end,
     })
-
     ESPTab:Toggle({
-        Title = "显示玩家名字",
-        Value = true,
+        Title = "显示玩家名字", Value = true,
         Callback = function(state)
             ESP.ShowName = state
             for player, entry in pairs(ESP.Entries) do updateLabel(player, entry) end
         end,
     })
-
     ESPTab:Toggle({
-        Title = "显示距离",
-        Value = true,
+        Title = "显示距离", Value = true,
         Callback = function(state)
             ESP.ShowDistance = state
             for player, entry in pairs(ESP.Entries) do updateLabel(player, entry) end
         end,
     })
-
     ESPTab:Toggle({
-        Title = "显示血量",
-        Value = false,
+        Title = "显示血量", Value = false,
         Callback = function(state)
             ESP.ShowHealth = state
             for player, entry in pairs(ESP.Entries) do updateLabel(player, entry) end
         end,
     })
-
-    ESPTab:Button({
-        Title = "刷新 ESP",
-        Icon = "refresh-cw",
-        Callback = refreshAll,
-    })
+    ESPTab:Button({ Title = "刷新 ESP", Icon = "refresh-cw", Callback = refreshAll })
 
     table.insert(ESP.Connections, Players.PlayerAdded:Connect(function(player)
         player.CharacterAdded:Connect(function()
-            if ESP.Enabled then
-                task.wait(0.5)
-                createPlayerESP(player)
-            end
+            if ESP.Enabled then task.wait(0.5); createPlayerESP(player) end
         end)
     end))
-
     table.insert(ESP.Connections, Players.PlayerRemoving:Connect(removePlayerESP))
-
     for _, player in ipairs(Players:GetPlayers()) do
         if player ~= LP then
             player.CharacterAdded:Connect(function()
-                if ESP.Enabled then
-                    task.wait(0.5)
-                    createPlayerESP(player)
-                end
+                if ESP.Enabled then task.wait(0.5); createPlayerESP(player) end
             end)
         end
     end
-
     table.insert(ESP.Connections, RunService.Heartbeat:Connect(function()
         if not ESP.Enabled then return end
         for player, entry in pairs(ESP.Entries) do
@@ -1878,7 +2049,6 @@ do
             end
         end
     end))
-
     LP.CharacterAdded:Connect(function()
         task.wait(0.5)
         if ESP.Enabled then
@@ -1886,21 +2056,13 @@ do
         end
     end)
 end
--- ============ 玩家 ESP 标签页结束 ============
 
--- ============ 第 12/18 段：设置 ============
-local SettingsTab = Window:Tab({
-    Title = "设置",
-    Icon = "settings",
-    Locked = false,
-})
+local SettingsTab = Window:Tab({ Title = "设置", Icon = "settings", Locked = false })
 
-local ToggleTransparency = SettingsTab:Toggle({
+SettingsTab:Toggle({
     Title = "切换透明窗口",
-    Callback = function(e)
-        Window:ToggleTransparency(e)
-    end,
-    Value = WindUI:GetTransparency()
+    Callback = function(e) Window:ToggleTransparency(e) end,
+    Value = WindUI:GetTransparency(),
 })
 
 local themeList = {
@@ -1910,24 +2072,18 @@ local themeList = {
 }
 
 SettingsTab:Dropdown({
-    Title = "切换主题",
-    Values = themeList,
-    Value = "Dark",
-    Callback = function(selected)
-        WindUI:SetTheme(selected)
-    end
+    Title = "切换主题", Values = themeList, Value = "Dark",
+    Callback = function(selected) WindUI:SetTheme(selected) end,
 })
 
 SettingsTab:Space()
 SettingsTab:Button({
-    Title = "重新加入当前服务器",
-    Desc = "自动读取当前服务器 ID 并重新加入",
-    Icon = "refresh-cw",
+    Title = "重新加入当前服务器", Desc = "自动读取当前服务器 ID 并重新加入", Icon = "refresh-cw",
     Callback = function()
         local jobId = game.JobId
         if jobId and jobId ~= "" then
             local success = pcall(function()
-                game:GetService("TeleportService"):TeleportToPlaceInstance(game.PlaceId, jobId, game.Players.LocalPlayer)
+                game:GetService("TeleportService"):TeleportToPlaceInstance(game.PlaceId, jobId, LP)
             end)
             if success then
                 WindUI:Notify({ Title = "正在重连", Content = "正在返回当前服务器...", Icon = "check", Duration = 3 })
@@ -1937,14 +2093,12 @@ SettingsTab:Button({
         else
             WindUI:Notify({ Title = "重连失败", Content = "无法获取当前服务器 ID", Icon = "x", Duration = 3 })
         end
-    end
+    end,
 })
 
 SettingsTab:Space()
 SettingsTab:Button({
-    Title = "服务器跳跃",
-    Desc = "寻找一个新的随机服务器",
-    Icon = "globe",
+    Title = "服务器跳跃", Desc = "寻找一个新的随机服务器", Icon = "globe",
     Callback = function()
         local TS = game:GetService("TeleportService")
         local HS = game:GetService("HttpService")
@@ -1952,18 +2106,16 @@ SettingsTab:Button({
         local success, res = pcall(function() return HS:JSONDecode(game:HttpGet(url)) end)
         if success and res and res.data and #res.data > 0 then
             local chosen = res.data[math.random(1, #res.data)]
-            TS:TeleportToPlaceInstance(game.PlaceId, chosen.id, game.Players.LocalPlayer)
+            TS:TeleportToPlaceInstance(game.PlaceId, chosen.id, LP)
         else
             WindUI:Notify({ Title = "跳跃失败", Content = "没有找到可用的服务器，请稍后再试", Icon = "x" })
         end
-    end
+    end,
 })
 
 SettingsTab:Space()
 SettingsTab:Button({
-    Title = "加入人少的服务器",
-    Desc = "自动寻找并加入当前在线人数最少的服务器",
-    Icon = "users",
+    Title = "加入人少的服务器", Desc = "自动寻找并加入当前在线人数最少的服务器", Icon = "users",
     Callback = function()
         local TS = game:GetService("TeleportService")
         local HS = game:GetService("HttpService")
@@ -1976,7 +2128,7 @@ SettingsTab:Button({
                 if server.playing < server.maxPlayers then chosenServer = server; break end
             end
             if not chosenServer then chosenServer = res.data[1] end
-            TS:TeleportToPlaceInstance(game.PlaceId, chosenServer.id, game.Players.LocalPlayer)
+            TS:TeleportToPlaceInstance(game.PlaceId, chosenServer.id, LP)
             WindUI:Notify({
                 Title = "正在跳跃",
                 Content = "正在加入人数较少的服务器（当前人数：" .. chosenServer.playing .. "）",
@@ -1986,14 +2138,12 @@ SettingsTab:Button({
         else
             WindUI:Notify({ Title = "跳跃失败", Content = "没有找到可用的服务器，请稍后再试", Icon = "x" })
         end
-    end
+    end,
 })
 
 SettingsTab:Space()
 SettingsTab:Button({
-    Title = "复制当前服务器 ID",
-    Desc = "将当前服务器的 ID 复制到剪贴板",
-    Icon = "copy",
+    Title = "复制当前服务器 ID", Desc = "将当前服务器的 ID 复制到剪贴板", Icon = "copy",
     Callback = function()
         local jobId = game.JobId
         if jobId and jobId ~= "" then
@@ -2002,24 +2152,20 @@ SettingsTab:Button({
         else
             WindUI:Notify({ Title = "复制失败", Content = "无法获取当前服务器 ID", Icon = "x", Duration = 3 })
         end
-    end
+    end,
 })
 
 SettingsTab:Space()
 
 local TargetJobId = ""
 SettingsTab:Input({
-    Title = "输入服务器 ID",
-    Desc = "粘贴你想加入的服务器 JobId",
-    Icon = "hash",
-    Callback = function(value) TargetJobId = value end
+    Title = "输入服务器 ID", Desc = "粘贴你想加入的服务器 JobId", Icon = "hash",
+    Callback = function(value) TargetJobId = value end,
 })
 
 SettingsTab:Space()
 SettingsTab:Button({
-    Title = "加入特定服务器",
-    Desc = "使用上方输入框中的 ID 加入对应服务器",
-    Icon = "log-in",
+    Title = "加入特定服务器", Desc = "使用上方输入框中的 ID 加入对应服务器", Icon = "log-in",
     Callback = function()
         if not TargetJobId or TargetJobId == "" then
             WindUI:Notify({ Title = "加入失败", Content = "请先在输入框粘贴服务器 ID", Icon = "alert-triangle", Duration = 3 })
@@ -2027,15 +2173,14 @@ SettingsTab:Button({
         end
         local TS = game:GetService("TeleportService")
         local success, err = pcall(function()
-            TS:TeleportToPlaceInstance(game.PlaceId, TargetJobId, game.Players.LocalPlayer)
+            TS:TeleportToPlaceInstance(game.PlaceId, TargetJobId, LP)
         end)
         if success then
             WindUI:Notify({ Title = "正在传送", Content = "正在加入服务器: " .. TargetJobId, Icon = "check", Duration = 3 })
         else
             WindUI:Notify({ Title = "加入失败", Content = tostring(err), Icon = "x", Duration = 5 })
         end
-    end
+    end,
 })
--- ============ 设置标签页结束 ============
 
 print("脚本加载完成")
