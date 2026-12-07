@@ -1,4 +1,114 @@
-getgenv().NUL_AUTHORIZED = false
+local doneGlobal = false
+
+local NUL = (function()
+    local SALT1 = "aX9#kL2$mQ7!wE4@"
+    local SALT2 = "bW8&sR5^tY1!uI6*"
+    local VALID_HASH = "0000000000000000"
+    local AUTH_FILE  = "NUL_Auth_key.txt"
+    local authorized = false
+
+    local bxor = (bit32 and bit32.bxor) or function(a, b)
+        local r, p = 0, 1
+        for _ = 1, 32 do
+            if a % 2 ~= b % 2 then r = r + p end
+            a = math.floor(a / 2); b = math.floor(b / 2); p = p * 2
+        end
+        return r
+    end
+
+    local function mul32(a, b)
+        local a_lo, a_hi = a % 65536, math.floor(a / 65536)
+        local b_lo, b_hi = b % 65536, math.floor(b / 65536)
+        local lo = a_lo * b_lo + ((a_hi * b_lo + a_lo * b_hi) % 65536) * 65536
+        return lo % 4294967296
+    end
+
+    local function fnv(str)
+        local h = 2166136261
+        for i = 1, #str do
+            h = bxor(h, string.byte(str, i))
+            h = mul32(h, 16777619)
+        end
+        return h
+    end
+
+    local function hashKey(k)
+        local s = SALT1 .. k .. SALT2
+        local a = fnv(s)
+        local b = fnv("2" .. s .. tostring(a))
+        return string.format("%08x%08x", math.floor(a), math.floor(b))
+    end
+
+    local function xorStr(str)
+        local out, klen = {}, #SALT1
+        for i = 1, #str do
+            local b = bxor(string.byte(str, i), string.byte(SALT1, (i - 1) % klen + 1))
+            out[i] = string.char(b)
+        end
+        return table.concat(out)
+    end
+
+    local function readSaved()
+        if type(isfile) ~= "function" or type(readfile) ~= "function" then return nil end
+        local ok, ex = pcall(isfile, AUTH_FILE)
+        if not ok or not ex then return nil end
+        local ok2, c = pcall(readfile, AUTH_FILE)
+        if ok2 and type(c) == "string" then
+            local ok3, plain = pcall(xorStr, c)
+            if ok3 then return plain:match("^%s*(.-)%s*$") end
+        end
+        return nil
+    end
+
+    local function save(key)
+        if type(writefile) ~= "function" then return false end
+        return pcall(writefile, AUTH_FILE, xorStr(key))
+    end
+
+    local function clear()
+        if type(delfile) ~= "function" then return false end
+        return pcall(delfile, AUTH_FILE)
+    end
+
+    local function envOK()
+        if type(getgenv) == "function" then
+            local ok, g = pcall(getgenv)
+            if ok and type(g) == "table" and rawget(g, "NUL_AUTHORIZED") ~= nil then
+                return false
+            end
+        end
+        return true
+    end
+
+    return {
+        hashKey       = hashKey,
+        readSaved     = readSaved,
+        save          = save,
+        clear         = clear,
+        envOK         = envOK,
+        needSetup     = function() return VALID_HASH == "0000000000000000" end,
+        setAuthorized = function() authorized = true end,
+        isAuthorized  = function() return authorized end,
+        check = function(k)
+            if VALID_HASH == "0000000000000000" then
+                return k == "NUL_TYU" and envOK()
+            end
+            return hashKey(k) == VALID_HASH and envOK()
+        end,
+    }
+end)()
+
+local VERIFY_URL = "https://你的worker.workers.dev/verify?key="
+
+local function remoteCheck(key)
+    if not VERIFY_URL or VERIFY_URL:find("你的worker") then return false end
+    local HS = game:GetService("HttpService")
+    local url = VERIFY_URL .. HS:UrlEncode(key)
+    local ok, body = pcall(function() return game:HttpGet(url, true) end)
+    if not ok or not body then return false end
+    local ok2, data = pcall(function() return HS:JSONDecode(body) end)
+    return ok2 and type(data) == "table" and data.valid == true
+end
 
 local function runAuth()
     local Players      = game:GetService("Players")
@@ -7,7 +117,21 @@ local function runAuth()
     local UIS          = game:GetService("UserInputService")
     local LP           = Players.LocalPlayer
     local PG           = LP:WaitForChild("PlayerGui")
-    local ValidKey     = "NUL_TYU"
+
+    local savedAuto = NUL.readSaved()
+    if savedAuto and savedAuto ~= "" then
+        local autoOK = false
+        if NUL.check(savedAuto) then
+            autoOK = true
+        else
+            local okR, res = pcall(function() return remoteCheck(savedAuto) end)
+            if okR and res then autoOK = true end
+        end
+        if autoOK then
+            NUL.setAuthorized()
+            return
+        end
+    end
 
     local old = PG:FindFirstChild("NUL_CardAuth")
     if old then old:Destroy() end
@@ -20,71 +144,124 @@ local function runAuth()
     gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     gui.Parent = PG
 
+    local anims, conns = {}, {}
+    local function addAnim(fn) anims[#anims + 1] = fn end
+
+    table.insert(conns, RunService.Heartbeat:Connect(function(dt)
+        local now = os.clock()
+        for i = #anims, 1, -1 do
+            local fn = anims[i]
+            if fn then
+                local ok = pcall(fn, dt, now)
+                if not ok then table.remove(anims, i) end
+            end
+        end
+    end))
+
+    local function cleanup()
+        for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+        conns = {}
+        anims = {}
+        if gui and gui.Parent then gui:Destroy() end
+    end
+
     local bg = Instance.new("Frame")
     bg.Size = UDim2.fromScale(1, 1)
-    bg.BackgroundColor3 = Color3.fromRGB(3, 4, 10)
+    bg.BackgroundColor3 = Color3.fromRGB(2, 3, 10)
     bg.BorderSizePixel = 0
     bg.Parent = gui
     local bgGrad = Instance.new("UIGradient")
     bgGrad.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0,    Color3.fromRGB(8, 4, 24)),
-        ColorSequenceKeypoint.new(0.35, Color3.fromRGB(18, 8, 42)),
-        ColorSequenceKeypoint.new(0.65, Color3.fromRGB(8, 16, 42)),
-        ColorSequenceKeypoint.new(1,    Color3.fromRGB(4, 8, 24)),
+        ColorSequenceKeypoint.new(0,    Color3.fromRGB(4, 2, 16)),
+        ColorSequenceKeypoint.new(0.3,  Color3.fromRGB(14, 4, 32)),
+        ColorSequenceKeypoint.new(0.55, Color3.fromRGB(6, 12, 36)),
+        ColorSequenceKeypoint.new(0.8,  Color3.fromRGB(18, 4, 28)),
+        ColorSequenceKeypoint.new(1,    Color3.fromRGB(2, 4, 14)),
     })
     bgGrad.Rotation = 135
     bgGrad.Parent = bg
 
-    local nebulaLayer = Instance.new("Frame")
-    nebulaLayer.Size = UDim2.fromScale(1, 1)
-    nebulaLayer.BackgroundTransparency = 1
-    nebulaLayer.Parent = gui
+    local auroraLayer = Instance.new("Frame")
+    auroraLayer.Size = UDim2.fromScale(1, 1)
+    auroraLayer.BackgroundTransparency = 1
+    auroraLayer.ClipsDescendants = true
+    auroraLayer.Parent = gui
 
-    local function makeNebula(color, size, trans)
-        local n = Instance.new("Frame")
-        n.Size = UDim2.fromScale(size, size)
-        n.AnchorPoint = Vector2.new(0.5, 0.5)
-        n.Position = UDim2.fromScale(0.5, 0.5)
-        n.BackgroundColor3 = color
-        n.BackgroundTransparency = trans
-        n.BorderSizePixel = 0
-        local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(1, 0); c.Parent = n
-        n.Parent = nebulaLayer
-        return n
+    local auroras = {}
+    local auroraDefs = {
+        { c = Color3.fromRGB(80, 200, 255),  y = 0.18, h = 0.22, amp = 0.05, sp = 0.55, tr = 0.78 },
+        { c = Color3.fromRGB(180, 100, 255), y = 0.36, h = 0.28, amp = 0.06, sp = 0.45, tr = 0.82 },
+        { c = Color3.fromRGB(255, 100, 200), y = 0.55, h = 0.26, amp = 0.05, sp = 0.62, tr = 0.85 },
+        { c = Color3.fromRGB(100, 255, 220), y = 0.74, h = 0.22, amp = 0.04, sp = 0.38, tr = 0.88 },
+    }
+    for i, d in ipairs(auroraDefs) do
+        local band = Instance.new("Frame")
+        band.Size = UDim2.new(1.4, 0, d.h, 0)
+        band.Position = UDim2.fromScale(-0.2, d.y)
+        band.BackgroundColor3 = d.c
+        band.BackgroundTransparency = d.tr
+        band.BorderSizePixel = 0
+        band.Parent = auroraLayer
+        local g = Instance.new("UIGradient")
+        g.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0,   1),
+            NumberSequenceKeypoint.new(0.25, 0.35),
+            NumberSequenceKeypoint.new(0.5, 0),
+            NumberSequenceKeypoint.new(0.75, 0.35),
+            NumberSequenceKeypoint.new(1,   1),
+        })
+        g.Rotation = 90
+        g.Parent = band
+        local gc = Instance.new("UICorner")
+        gc.CornerRadius = UDim.new(0.5, 0)
+        gc.Parent = band
+        auroras[i] = { obj = band, base = d.y, amp = d.amp, sp = d.sp, ph = i * 1.7 }
     end
 
-    local nebula1 = makeNebula(Color3.fromRGB(120, 60, 255), 0.7, 0.9)
-    local nebula2 = makeNebula(Color3.fromRGB(255, 60, 160), 0.6, 0.92)
-    local nebula3 = makeNebula(Color3.fromRGB(60, 180, 255), 0.65, 0.92)
-
-    local nebAngle = 0
-    local nebConn = RunService.Heartbeat:Connect(function(dt)
-        nebAngle += dt * 0.4
-        nebula1.Position = UDim2.fromScale(0.5 + math.cos(nebAngle) * 0.28, 0.5 + math.sin(nebAngle * 0.7) * 0.22)
-        nebula2.Position = UDim2.fromScale(0.5 + math.cos(nebAngle + 2.1) * 0.3, 0.5 + math.sin(nebAngle * 0.9 + 2.1) * 0.25)
-        nebula3.Position = UDim2.fromScale(0.5 + math.cos(nebAngle + 4.2) * 0.26, 0.5 + math.sin(nebAngle * 0.8 + 4.2) * 0.24)
-    end)
-
-    local starLayer = Instance.new("Frame")
-    starLayer.Size = UDim2.fromScale(1, 1)
-    starLayer.BackgroundTransparency = 1
-    starLayer.Parent = gui
+    local nebulas = {}
+    local nebColors = { Color3.fromRGB(120, 60, 255), Color3.fromRGB(255, 60, 160), Color3.fromRGB(60, 180, 255) }
+    for i = 1, 3 do
+        local n = Instance.new("Frame")
+        n.Size = UDim2.fromScale(0.7 + i * 0.05, 0.7 + i * 0.05)
+        n.AnchorPoint = Vector2.new(0.5, 0.5)
+        n.Position = UDim2.fromScale(0.5, 0.5)
+        n.BackgroundColor3 = nebColors[i]
+        n.BackgroundTransparency = 0.92
+        n.BorderSizePixel = 0
+        n.Parent = bg
+        local nc = Instance.new("UICorner"); nc.CornerRadius = UDim.new(1, 0); nc.Parent = n
+        nebulas[i] = { obj = n, ph = math.random() * math.pi * 2, sp = 0.25 + i * 0.08 }
+    end
 
     local stars = {}
-    for _ = 1, 90 do
+    for i = 1, 110 do
         local s = Instance.new("Frame")
-        local size = math.random(1, 3)
-        s.Size = UDim2.fromOffset(size, size)
-        s.BackgroundColor3 = Color3.fromRGB(220, 230, 255)
-        s.BackgroundTransparency = math.random(20, 80) / 100
+        local sz = math.random(1, 3)
+        s.Size = UDim2.fromOffset(sz, sz)
+        s.BackgroundColor3 = Color3.fromRGB(220, 235, 255)
+        s.BackgroundTransparency = math.random(30, 85) / 100
         s.BorderSizePixel = 0
         s.Position = UDim2.fromScale(math.random(), math.random())
         local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(1, 0); c.Parent = s
-        s.Parent = starLayer
-        stars[#stars + 1] = {
-            obj = s,
-            twinkle = math.random() * math.pi * 2,
-            speed = math.random(2, 6),
+        s.Parent = bg
+        stars[i] = { obj = s, ph = math.random() * math.pi * 2, sp = 1.5 + math.random() * 4 }
+    end
+
+    local dust = {}
+    for i = 1, 55 do
+        local d = Instance.new("Frame")
+        local sz = math.random(1, 2)
+        d.Size = UDim2.fromOffset(sz, sz)
+        d.BackgroundColor3 = Color3.fromRGB(190, 215, 255)
+        d.BackgroundTransparency = math.random(45, 75) / 100
+        d.BorderSizePixel = 0
+        local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(1, 0); c.Parent = d
+        d.Parent = bg
+        dust[i] = {
+            obj = d, x = math.random(), y = math.random(),
+            vy = 0.008 + math.random() * 0.025,
+            drift = (math.random() - 0.5) * 0.015,
+            ph = math.random() * math.pi * 2,
         }
     end
 
@@ -96,12 +273,12 @@ local function runAuth()
 
     local function spawnMeteor()
         local m = Instance.new("Frame")
-        m.Size = UDim2.fromOffset(math.random(80, 160), 1)
-        m.BackgroundColor3 = Color3.fromRGB(200, 220, 255)
-        m.BackgroundTransparency = 0.3
+        m.Size = UDim2.fromOffset(math.random(100, 190), 1)
+        m.BackgroundColor3 = Color3.fromRGB(210, 230, 255)
+        m.BackgroundTransparency = 0.25
         m.BorderSizePixel = 0
         m.Rotation = 30
-        m.Position = UDim2.fromScale(math.random() * 0.9, math.random() * 0.5)
+        m.Position = UDim2.fromScale(math.random() * 0.95, math.random() * 0.45)
         local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(1, 0); c.Parent = m
         local g = Instance.new("UIGradient")
         g.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(120, 160, 255))
@@ -111,95 +288,234 @@ local function runAuth()
         })
         g.Parent = m
         m.Parent = meteorLayer
-        TweenService:Create(m, TweenInfo.new(0.9 + math.random() * 0.4), {
-            Position = m.Position + UDim2.fromScale(0.22, 0.3),
+        TweenService:Create(m, TweenInfo.new(1.0 + math.random() * 0.5, Enum.EasingStyle.Linear), {
+            Position = m.Position + UDim2.fromScale(0.26, 0.32),
             BackgroundTransparency = 1,
         }):Play()
-        task.delay(1.5, function() if m then m:Destroy() end end)
+        task.delay(1.7, function() if m then m:Destroy() end end)
     end
 
     task.spawn(function()
         while gui.Parent do
             spawnMeteor()
-            task.wait(1.2 + math.random() * 1.5)
+            task.wait(1.6 + math.random() * 1.8)
         end
     end)
 
-    local starConn = RunService.Heartbeat:Connect(function(dt)
-        for _, st in ipairs(stars) do
-            if st.obj and st.obj.Parent then
-                st.twinkle += dt * st.speed
-                st.obj.BackgroundTransparency = 0.25 + math.sin(st.twinkle) * 0.35
-            end
-        end
-    end)
+    local vignette = Instance.new("Frame")
+    vignette.Size = UDim2.fromScale(1, 1)
+    vignette.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    vignette.BackgroundTransparency = 0
+    vignette.BorderSizePixel = 0
+    vignette.Parent = gui
+    local vg = Instance.new("UIGradient")
+    vg.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0,   0),
+        NumberSequenceKeypoint.new(0.35, 0.55),
+        NumberSequenceKeypoint.new(0.7,  1),
+        NumberSequenceKeypoint.new(1,   0.6),
+    })
+    vg.Rotation = 90
+    vg.Parent = vignette
+
+    local cardShadow = Instance.new("Frame")
+    cardShadow.Size = UDim2.fromOffset(480, 430)
+    cardShadow.Position = UDim2.fromScale(0.5, 0.5)
+    cardShadow.AnchorPoint = Vector2.new(0.5, 0.5)
+    cardShadow.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    cardShadow.BackgroundTransparency = 0.72
+    cardShadow.BorderSizePixel = 0
+    cardShadow.Parent = gui
+    local sC = Instance.new("UICorner"); sC.CornerRadius = UDim.new(0, 28); sC.Parent = cardShadow
 
     local card = Instance.new("Frame")
-    card.Size = UDim2.fromOffset(440, 340)
+    card.Size = UDim2.fromOffset(0, 0)
     card.Position = UDim2.fromScale(0.5, 0.5)
     card.AnchorPoint = Vector2.new(0.5, 0.5)
-    card.BackgroundColor3 = Color3.fromRGB(14, 14, 24)
-    card.BackgroundTransparency = 0.05
+    card.BackgroundColor3 = Color3.fromRGB(14, 14, 26)
+    card.BackgroundTransparency = 0.04
     card.BorderSizePixel = 0
+    card.ClipsDescendants = false
     card.Parent = gui
-    local cc = Instance.new("UICorner"); cc.CornerRadius = UDim.new(0, 22); cc.Parent = card
+    local cc = Instance.new("UICorner"); cc.CornerRadius = UDim.new(0, 28); cc.Parent = card
     local cg = Instance.new("UIGradient")
-    cg.Color = ColorSequence.new(Color3.fromRGB(18, 16, 30), Color3.fromRGB(26, 14, 40))
+    cg.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0,   Color3.fromRGB(22, 20, 40)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(16, 12, 30)),
+        ColorSequenceKeypoint.new(1,   Color3.fromRGB(28, 14, 44)),
+    })
     cg.Rotation = 45
     cg.Parent = card
 
-    local stroke1 = Instance.new("UIStroke")
-    stroke1.Thickness = 2
-    stroke1.Parent = card
-    local strokeGrad1 = Instance.new("UIGradient")
-    strokeGrad1.Color = ColorSequence.new({
+    local innerGlass = Instance.new("Frame")
+    innerGlass.Size = UDim2.new(1, -12, 1, -12)
+    innerGlass.Position = UDim2.fromOffset(6, 6)
+    innerGlass.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    innerGlass.BackgroundTransparency = 0.94
+    innerGlass.BorderSizePixel = 0
+    innerGlass.Parent = card
+    local igc = Instance.new("UICorner"); igc.CornerRadius = UDim.new(0, 23); igc.Parent = innerGlass
+    local igG = Instance.new("UIGradient")
+    igG.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0,   Color3.fromRGB(180, 210, 255)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(140, 100, 220)),
+        ColorSequenceKeypoint.new(1,   Color3.fromRGB(100, 140, 240)),
+    })
+    igG.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0,   0.95),
+        NumberSequenceKeypoint.new(0.4, 0.82),
+        NumberSequenceKeypoint.new(1,   0.98),
+    })
+    igG.Rotation = 135
+    igG.Parent = innerGlass
+
+    local glowStroke = Instance.new("UIStroke")
+    glowStroke.Thickness = 20
+    glowStroke.Color = Color3.fromRGB(120, 180, 255)
+    glowStroke.Transparency = 0.92
+    glowStroke.Parent = card
+    addAnim(function(_, now)
+        glowStroke.Transparency = 0.86 + math.sin(now * 1.4) * 0.06
+        glowStroke.Thickness = 20 + math.sin(now * 1.8) * 4
+    end)
+
+    local stroke1 = Instance.new("UIStroke"); stroke1.Thickness = 2; stroke1.Parent = card
+    local sg1 = Instance.new("UIGradient")
+    sg1.Color = ColorSequence.new({
         ColorSequenceKeypoint.new(0,    Color3.fromRGB(100, 200, 255)),
         ColorSequenceKeypoint.new(0.33, Color3.fromRGB(180, 100, 255)),
         ColorSequenceKeypoint.new(0.66, Color3.fromRGB(255, 100, 200)),
         ColorSequenceKeypoint.new(1,    Color3.fromRGB(100, 200, 255)),
     })
-    strokeGrad1.Parent = stroke1
+    sg1.Parent = stroke1
 
-    local stroke2 = Instance.new("UIStroke")
-    stroke2.Thickness = 6
-    stroke2.Transparency = 0.75
-    stroke2.Parent = card
-    local strokeGrad2 = Instance.new("UIGradient")
-    strokeGrad2.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0,    Color3.fromRGB(100, 200, 255)),
-        ColorSequenceKeypoint.new(0.5,  Color3.fromRGB(255, 100, 200)),
-        ColorSequenceKeypoint.new(1,    Color3.fromRGB(100, 200, 255)),
+    local stroke2 = Instance.new("UIStroke"); stroke2.Thickness = 8; stroke2.Transparency = 0.82; stroke2.Parent = card
+    local sg2 = Instance.new("UIGradient")
+    sg2.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0,   Color3.fromRGB(100, 200, 255)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 100, 200)),
+        ColorSequenceKeypoint.new(1,   Color3.fromRGB(100, 200, 255)),
     })
-    strokeGrad2.Parent = stroke2
+    sg2.Parent = stroke2
 
-    local borderAngle = 0
-    local borderConn = RunService.Heartbeat:Connect(function(dt)
-        borderAngle = (borderAngle + dt * 60) % 360
-        strokeGrad1.Rotation = borderAngle
-        strokeGrad2.Rotation = -borderAngle * 0.7
-        stroke2.Transparency = 0.7 + math.sin(tick() * 2) * 0.1
-    end)
+    local topBar = Instance.new("Frame")
+    topBar.Size = UDim2.new(0.4, 0, 2, 0)
+    topBar.Position = UDim2.new(0.5, 0, 0, 0)
+    topBar.AnchorPoint = Vector2.new(0.5, 0)
+    topBar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    topBar.BorderSizePixel = 0
+    topBar.Parent = card
+    local tbg = Instance.new("UIGradient")
+    tbg.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(100, 200, 255)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 100, 200)),
+    })
+    tbg.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0,   1),
+        NumberSequenceKeypoint.new(0.5, 0),
+        NumberSequenceKeypoint.new(1,   1),
+    })
+    tbg.Parent = topBar
 
-    card.Position = UDim2.new(0.5, 0, 0.5, 100)
-    card.Size = UDim2.fromOffset(380, 280)
-    card.BackgroundTransparency = 1
-    card.AnchorPoint = Vector2.new(0.5, 0.5)
     TweenService:Create(card, TweenInfo.new(0.7, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-        Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromOffset(440, 340),
-        BackgroundTransparency = 0.05,
+        Size = UDim2.fromOffset(470, 420),
     }):Play()
 
+    local logoWrap = Instance.new("Frame")
+    logoWrap.Size = UDim2.fromOffset(84, 84)
+    logoWrap.AnchorPoint = Vector2.new(0.5, 0)
+    logoWrap.Position = UDim2.new(0.5, 0, 0, 24)
+    logoWrap.BackgroundTransparency = 1
+    logoWrap.Parent = card
+
+    local ring1 = Instance.new("Frame")
+    ring1.Size = UDim2.fromScale(1, 1)
+    ring1.BackgroundTransparency = 1
+    ring1.Parent = logoWrap
+    local r1c = Instance.new("UICorner"); r1c.CornerRadius = UDim.new(1, 0); r1c.Parent = ring1
+    local r1s = Instance.new("UIStroke"); r1s.Thickness = 2.5; r1s.Parent = ring1
+    local r1g = Instance.new("UIGradient")
+    r1g.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0,   Color3.fromRGB(80, 200, 255)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(200, 100, 255)),
+        ColorSequenceKeypoint.new(1,   Color3.fromRGB(80, 200, 255)),
+    })
+    r1g.Parent = r1s
+
+    local ring2 = Instance.new("Frame")
+    ring2.Size = UDim2.fromScale(0.72, 0.72)
+    ring2.AnchorPoint = Vector2.new(0.5, 0.5)
+    ring2.Position = UDim2.fromScale(0.5, 0.5)
+    ring2.BackgroundTransparency = 1
+    ring2.Parent = logoWrap
+    local r2c = Instance.new("UICorner"); r2c.CornerRadius = UDim.new(1, 0); r2c.Parent = ring2
+    local r2s = Instance.new("UIStroke"); r2s.Thickness = 1.8; r2s.Parent = ring2
+    local r2g = Instance.new("UIGradient")
+    r2g.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 160, 220)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(120, 220, 255)),
+    })
+    r2g.Parent = r2s
+
+    local ring3 = Instance.new("Frame")
+    ring3.Size = UDim2.fromScale(0.5, 0.5)
+    ring3.AnchorPoint = Vector2.new(0.5, 0.5)
+    ring3.Position = UDim2.fromScale(0.5, 0.5)
+    ring3.BackgroundTransparency = 1
+    ring3.Parent = logoWrap
+    local r3c = Instance.new("UICorner"); r3c.CornerRadius = UDim.new(1, 0); r3c.Parent = ring3
+    local r3s = Instance.new("UIStroke"); r3s.Thickness = 1.2; r3s.Parent = ring3
+    local r3g = Instance.new("UIGradient")
+    r3g.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(160, 255, 220)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 200, 100)),
+    })
+    r3g.Parent = r3s
+
+    local core = Instance.new("Frame")
+    core.Size = UDim2.fromScale(0.32, 0.32)
+    core.AnchorPoint = Vector2.new(0.5, 0.5)
+    core.Position = UDim2.fromScale(0.5, 0.5)
+    core.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    core.Parent = logoWrap
+    local coreC = Instance.new("UICorner"); coreC.CornerRadius = UDim.new(1, 0); coreC.Parent = core
+    local coreG = Instance.new("UIGradient")
+    coreG.Color = ColorSequence.new(Color3.fromRGB(140, 220, 255), Color3.fromRGB(255, 140, 220))
+    coreG.Parent = core
+    local coreGlow = Instance.new("UIStroke")
+    coreGlow.Thickness = 10
+    coreGlow.Color = Color3.fromRGB(160, 200, 255)
+    coreGlow.Transparency = 0.5
+    coreGlow.Parent = core
+
+    local orbitParticles = {}
+    for i = 1, 6 do
+        local p = Instance.new("Frame")
+        p.Size = UDim2.fromOffset(3, 3)
+        p.AnchorPoint = Vector2.new(0.5, 0.5)
+        p.BackgroundColor3 = Color3.fromRGB(200, 230, 255)
+        p.BorderSizePixel = 0
+        p.Parent = logoWrap
+        local pc = Instance.new("UICorner"); pc.CornerRadius = UDim.new(1, 0); pc.Parent = p
+        orbitParticles[i] = { obj = p, a0 = (i / 6) * math.pi * 2 }
+    end
+
+    local titleWrap = Instance.new("Frame")
+    titleWrap.Size = UDim2.new(1, 0, 0, 34)
+    titleWrap.Position = UDim2.fromOffset(0, 122)
+    titleWrap.BackgroundTransparency = 1
+    titleWrap.ClipsDescendants = true
+    titleWrap.Parent = card
+
     local title = Instance.new("TextLabel")
-    title.Size = UDim2.new(1, 0, 0, 46)
-    title.Position = UDim2.fromOffset(0, 26)
+    title.Size = UDim2.fromScale(1, 1)
     title.BackgroundTransparency = 1
     title.Font = Enum.Font.GothamBlack
     title.TextSize = 28
     title.TextColor3 = Color3.fromRGB(255, 255, 255)
-    title.Text = ""
+    title.Text = "NUL PRIVATE"
     title.TextTransparency = 1
-    title.Parent = card
+    title.Parent = titleWrap
     local tg = Instance.new("UIGradient")
     tg.Color = ColorSequence.new({
         ColorSequenceKeypoint.new(0,   Color3.fromRGB(140, 220, 255)),
@@ -208,40 +524,83 @@ local function runAuth()
     })
     tg.Parent = title
 
-    task.delay(0.15, function()
-        TweenService:Create(title, TweenInfo.new(0.4), { TextTransparency = 0 }):Play()
-    end)
+    local titleShine = Instance.new("Frame")
+    titleShine.Size = UDim2.new(0.35, 0, 1, 0)
+    titleShine.Position = UDim2.new(-0.6, 0, 0, 0)
+    titleShine.BackgroundColor3 = Color3.new(1, 1, 1)
+    titleShine.BackgroundTransparency = 0.4
+    titleShine.BorderSizePixel = 0
+    titleShine.Parent = titleWrap
+    local tShG = Instance.new("UIGradient")
+    tShG.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0,   1),
+        NumberSequenceKeypoint.new(0.5, 0),
+        NumberSequenceKeypoint.new(1,   1),
+    })
+    tShG.Parent = titleShine
 
     local sub = Instance.new("TextLabel")
-    sub.Size = UDim2.new(1, 0, 0, 20)
-    sub.Position = UDim2.fromOffset(0, 78)
+    sub.Size = UDim2.new(1, 0, 0, 16)
+    sub.Position = UDim2.fromOffset(0, 156)
     sub.BackgroundTransparency = 1
     sub.Font = Enum.Font.GothamMedium
-    sub.TextSize = 13
-    sub.TextColor3 = Color3.fromRGB(150, 160, 200)
-    sub.Text = "◆  请输入卡密以继续  ◆"
+    sub.TextSize = 11
+    sub.TextColor3 = Color3.fromRGB(140, 155, 195)
+    sub.Text = "◆  SECURE ACCESS VERIFICATION  ◆"
     sub.TextTransparency = 1
     sub.Parent = card
-    task.delay(0.25, function()
-        TweenService:Create(sub, TweenInfo.new(0.4), { TextTransparency = 0 }):Play()
+
+    task.delay(0.2, function()
+        TweenService:Create(title, TweenInfo.new(0.5), { TextTransparency = 0 }):Play()
+        TweenService:Create(sub, TweenInfo.new(0.5), { TextTransparency = 0 }):Play()
+    end)
+
+    task.spawn(function()
+        while gui.Parent do
+            titleShine.Position = UDim2.new(-0.6, 0, 0, 0)
+            TweenService:Create(titleShine, TweenInfo.new(1.3, Enum.EasingStyle.Linear), {
+                Position = UDim2.new(1.2, 0, 0, 0),
+            }):Play()
+            task.wait(3.5)
+        end
     end)
 
     local inputBox = Instance.new("Frame")
-    inputBox.Size = UDim2.new(1, -70, 0, 54)
-    inputBox.Position = UDim2.fromOffset(35, 122)
-    inputBox.BackgroundColor3 = Color3.fromRGB(10, 10, 18)
-    inputBox.BackgroundTransparency = 1
+    inputBox.Size = UDim2.new(1, -80, 0, 56)
+    inputBox.Position = UDim2.fromOffset(40, 190)
+    inputBox.BackgroundColor3 = Color3.fromRGB(6, 8, 18)
+    inputBox.BackgroundTransparency = 0.1
     inputBox.BorderSizePixel = 0
     inputBox.Parent = card
-    local ibc = Instance.new("UICorner"); ibc.CornerRadius = UDim.new(0, 12); ibc.Parent = inputBox
-    local ibs = Instance.new("UIStroke"); ibs.Thickness = 1.5; ibs.Color = Color3.fromRGB(80, 90, 130); ibs.Parent = inputBox
-    task.delay(0.3, function()
-        TweenService:Create(inputBox, TweenInfo.new(0.4), { BackgroundTransparency = 0 }):Play()
-    end)
+    local ibc = Instance.new("UICorner"); ibc.CornerRadius = UDim.new(0, 15); ibc.Parent = inputBox
+    local ibg = Instance.new("UIGradient")
+    ibg.Color = ColorSequence.new(Color3.fromRGB(10, 12, 24), Color3.fromRGB(16, 8, 28))
+    ibg.Rotation = 30
+    ibg.Parent = inputBox
+    local ibs = Instance.new("UIStroke"); ibs.Thickness = 1.5; ibs.Color = Color3.fromRGB(70, 85, 130); ibs.Parent = inputBox
+
+    local focusGlow = Instance.new("UIStroke")
+    focusGlow.Thickness = 4
+    focusGlow.Color = Color3.fromRGB(130, 190, 255)
+    focusGlow.Transparency = 1
+    focusGlow.Parent = inputBox
+
+    local accent = Instance.new("Frame")
+    accent.Size = UDim2.fromOffset(3, 22)
+    accent.Position = UDim2.new(0, 14, 0.5, 0)
+    accent.AnchorPoint = Vector2.new(0, 0.5)
+    accent.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    accent.BorderSizePixel = 0
+    accent.Parent = inputBox
+    local acC = Instance.new("UICorner"); acC.CornerRadius = UDim.new(1, 0); acC.Parent = accent
+    local acG = Instance.new("UIGradient")
+    acG.Color = ColorSequence.new(Color3.fromRGB(100, 200, 255), Color3.fromRGB(255, 120, 200))
+    acG.Rotation = 90
+    acG.Parent = accent
 
     local box = Instance.new("TextBox")
-    box.Size = UDim2.new(1, -24, 1, 0)
-    box.Position = UDim2.fromOffset(16, 0)
+    box.Size = UDim2.new(1, -50, 1, 0)
+    box.Position = UDim2.fromOffset(28, 0)
     box.BackgroundTransparency = 1
     box.Font = Enum.Font.GothamBold
     box.TextSize = 16
@@ -250,31 +609,27 @@ local function runAuth()
     box.TextColor3 = Color3.fromRGB(240, 245, 255)
     box.TextXAlignment = Enum.TextXAlignment.Left
     box.ClearTextOnFocus = false
-    box.Text = ""
+    box.Text = NUL.readSaved() or ""
     box.TextTransparency = 1
     box.Parent = inputBox
     task.delay(0.35, function()
         TweenService:Create(box, TweenInfo.new(0.4), { TextTransparency = 0 }):Play()
     end)
 
-    local focusGlow = Instance.new("UIStroke")
-    focusGlow.Thickness = 3
-    focusGlow.Color = Color3.fromRGB(120, 180, 255)
-    focusGlow.Transparency = 1
-    focusGlow.Parent = inputBox
-
     box.Focused:Connect(function()
-        TweenService:Create(ibs, TweenInfo.new(0.25), { Color = Color3.fromRGB(130, 170, 255) }):Play()
-        TweenService:Create(focusGlow, TweenInfo.new(0.3), { Transparency = 0.4 }):Play()
+        TweenService:Create(ibs, TweenInfo.new(0.25), { Color = Color3.fromRGB(140, 180, 255) }):Play()
+        TweenService:Create(focusGlow, TweenInfo.new(0.3), { Transparency = 0.35 }):Play()
+        TweenService:Create(accent, TweenInfo.new(0.25), { Size = UDim2.fromOffset(4, 30) }):Play()
     end)
     box.FocusLost:Connect(function()
-        TweenService:Create(ibs, TweenInfo.new(0.25), { Color = Color3.fromRGB(80, 90, 130) }):Play()
+        TweenService:Create(ibs, TweenInfo.new(0.25), { Color = Color3.fromRGB(70, 85, 130) }):Play()
         TweenService:Create(focusGlow, TweenInfo.new(0.3), { Transparency = 1 }):Play()
+        TweenService:Create(accent, TweenInfo.new(0.25), { Size = UDim2.fromOffset(3, 22) }):Play()
     end)
 
     local status = Instance.new("TextLabel")
-    status.Size = UDim2.new(1, -70, 0, 22)
-    status.Position = UDim2.fromOffset(35, 184)
+    status.Size = UDim2.new(1, -80, 0, 18)
+    status.Position = UDim2.fromOffset(40, 252)
     status.BackgroundTransparency = 1
     status.Font = Enum.Font.GothamMedium
     status.TextSize = 12
@@ -284,20 +639,60 @@ local function runAuth()
     status.TextXAlignment = Enum.TextXAlignment.Left
     status.Parent = card
 
+    local rememberBtn = Instance.new("TextButton")
+    rememberBtn.Size = UDim2.new(0.5, 0, 0, 20)
+    rememberBtn.Position = UDim2.fromOffset(40, 274)
+    rememberBtn.BackgroundTransparency = 1
+    rememberBtn.Font = Enum.Font.GothamMedium
+    rememberBtn.TextSize = 12
+    rememberBtn.TextXAlignment = Enum.TextXAlignment.Left
+    rememberBtn.TextColor3 = Color3.fromRGB(130, 200, 255)
+    rememberBtn.Text = "☑  记住卡密 · 自动登录"
+    rememberBtn.AutoButtonColor = false
+    rememberBtn.TextTransparency = 1
+    rememberBtn.Parent = card
+    task.delay(0.5, function()
+        TweenService:Create(rememberBtn, TweenInfo.new(0.35), { TextTransparency = 0 }):Play()
+    end)
+
+    local rememberEnabled = true
+    rememberBtn.MouseEnter:Connect(function()
+        rememberBtn.TextColor3 = Color3.fromRGB(180, 220, 255)
+    end)
+    rememberBtn.MouseLeave:Connect(function()
+        rememberBtn.TextColor3 = rememberEnabled
+            and Color3.fromRGB(130, 200, 255)
+            or Color3.fromRGB(90, 100, 140)
+    end)
+    rememberBtn.MouseButton1Click:Connect(function()
+        rememberEnabled = not rememberEnabled
+        rememberBtn.Text = (rememberEnabled and "☑  " or "☐  ") .. "记住卡密 · 自动登录"
+        rememberBtn.TextColor3 = rememberEnabled
+            and Color3.fromRGB(130, 200, 255)
+            or Color3.fromRGB(90, 100, 140)
+    end)
+
+    local btnWrap = Instance.new("Frame")
+    btnWrap.Size = UDim2.new(1, -80, 0, 56)
+    btnWrap.Position = UDim2.new(0, 40, 0, 302)
+    btnWrap.BackgroundTransparency = 1
+    btnWrap.ClipsDescendants = false
+    btnWrap.Parent = card
+
     local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, -70, 0, 54)
-    btn.Position = UDim2.new(0, 35, 1, -84)
+    btn.Size = UDim2.fromScale(1, 1)
     btn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
     btn.BackgroundTransparency = 1
     btn.BorderSizePixel = 0
     btn.Font = Enum.Font.GothamBold
     btn.TextSize = 16
     btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    btn.Text = "◆  验 证 卡 密  ◆"
+    btn.Text = "◆  UNLOCK  ◆"
     btn.TextTransparency = 1
     btn.AutoButtonColor = false
-    btn.Parent = card
-    local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 12); bc.Parent = btn
+    btn.ClipsDescendants = true
+    btn.Parent = btnWrap
+    local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 15); bc.Parent = btn
     local bg2 = Instance.new("UIGradient")
     bg2.Color = ColorSequence.new({
         ColorSequenceKeypoint.new(0,   Color3.fromRGB(80, 160, 255)),
@@ -305,12 +700,36 @@ local function runAuth()
         ColorSequenceKeypoint.new(1,   Color3.fromRGB(255, 120, 200)),
     })
     bg2.Parent = btn
-    task.delay(0.4, function()
-        TweenService:Create(btn, TweenInfo.new(0.4), {
-            BackgroundTransparency = 0,
-            TextTransparency = 0,
-        }):Play()
-    end)
+
+    local shine = Instance.new("Frame")
+    shine.Size = UDim2.new(1, 0, 0.5, 0)
+    shine.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    shine.BackgroundTransparency = 0.85
+    shine.BorderSizePixel = 0
+    shine.Parent = btn
+    local shC = Instance.new("UICorner"); shC.CornerRadius = UDim.new(0, 15); shC.Parent = shine
+
+    local btnShine = Instance.new("Frame")
+    btnShine.Size = UDim2.new(0.25, 0, 1, 0)
+    btnShine.Position = UDim2.new(-0.4, 0, 0, 0)
+    btnShine.BackgroundColor3 = Color3.new(1, 1, 1)
+    btnShine.BackgroundTransparency = 0.55
+    btnShine.BorderSizePixel = 0
+    btnShine.Parent = btn
+    local bsG = Instance.new("UIGradient")
+    bsG.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0,   1),
+        NumberSequenceKeypoint.new(0.5, 0),
+        NumberSequenceKeypoint.new(1,   1),
+    })
+    bsG.Parent = btnShine
+
+    local bar = Instance.new("Frame")
+    bar.Size = UDim2.new(0, 0, 0, 3)
+    bar.Position = UDim2.new(0, 0, 1, -3)
+    bar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    bar.BorderSizePixel = 0
+    bar.Parent = btn
 
     local btnGlow = Instance.new("UIStroke")
     btnGlow.Thickness = 0
@@ -318,19 +737,36 @@ local function runAuth()
     btnGlow.Transparency = 0.5
     btnGlow.Parent = btn
 
-    btn.MouseEnter:Connect(function()
-        TweenService:Create(btn, TweenInfo.new(0.2), {
-            Size = UDim2.new(1, -62, 0, 58),
+    task.delay(0.45, function()
+        TweenService:Create(btn, TweenInfo.new(0.4), {
+            BackgroundTransparency = 0, TextTransparency = 0,
         }):Play()
-        btn.Position = UDim2.new(0, 31, 1, -86)
+    end)
+
+    task.spawn(function()
+        while gui.Parent and not doneGlobal do
+            task.wait(2.4)
+            if not gui.Parent then break end
+            btnShine.Position = UDim2.new(-0.4, 0, 0, 0)
+            TweenService:Create(btnShine, TweenInfo.new(1.1, Enum.EasingStyle.Linear), {
+                Position = UDim2.new(1.2, 0, 0, 0),
+            }):Play()
+        end
+    end)
+
+    btn.MouseEnter:Connect(function()
+        TweenService:Create(btnWrap, TweenInfo.new(0.2), {
+            Size = UDim2.new(1, -72, 0, 60),
+            Position = UDim2.new(0, 36, 0, 300),
+        }):Play()
         TweenService:Create(btnGlow, TweenInfo.new(0.2), { Thickness = 4, Transparency = 0 }):Play()
-        bg2.Rotation = 45
+        bg2.Rotation = 22
     end)
     btn.MouseLeave:Connect(function()
-        TweenService:Create(btn, TweenInfo.new(0.2), {
-            Size = UDim2.new(1, -70, 0, 54),
+        TweenService:Create(btnWrap, TweenInfo.new(0.2), {
+            Size = UDim2.new(1, -80, 0, 56),
+            Position = UDim2.new(0, 40, 0, 302),
         }):Play()
-        btn.Position = UDim2.new(0, 35, 1, -84)
         TweenService:Create(btnGlow, TweenInfo.new(0.2), { Thickness = 0, Transparency = 0.5 }):Play()
         bg2.Rotation = 0
     end)
@@ -338,20 +774,19 @@ local function runAuth()
     local function ripple(x, y)
         local r = Instance.new("Frame")
         r.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-        r.BackgroundTransparency = 0.6
+        r.BackgroundTransparency = 0.55
         r.BorderSizePixel = 0
         r.Size = UDim2.fromOffset(0, 0)
         r.Position = UDim2.fromOffset(x, y)
         r.AnchorPoint = Vector2.new(0.5, 0.5)
-        r.ZIndex = btn.ZIndex + 1
         local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(1, 0); rc.Parent = r
         r.Parent = btn
-        local ts = math.max(btn.AbsoluteSize.X, btn.AbsoluteSize.Y) * 2
-        TweenService:Create(r, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+        local ts = math.max(btn.AbsoluteSize.X, btn.AbsoluteSize.Y) * 2.2
+        TweenService:Create(r, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
             Size = UDim2.fromOffset(ts, ts),
             BackgroundTransparency = 1,
         }):Play()
-        task.delay(0.7, function() if r then r:Destroy() end end)
+        task.delay(0.75, function() if r then r:Destroy() end end)
     end
 
     btn.MouseButton1Down:Connect(function()
@@ -360,85 +795,253 @@ local function runAuth()
         ripple(mx, my)
     end)
 
-    local verifying = false
-    local done = false
+    local foot = Instance.new("TextLabel")
+    foot.Size = UDim2.new(1, 0, 0, 14)
+    foot.Position = UDim2.new(0, 0, 1, -22)
+    foot.BackgroundTransparency = 1
+    foot.Font = Enum.Font.GothamMedium
+    foot.TextSize = 10
+    foot.TextColor3 = Color3.fromRGB(90, 100, 145)
+    foot.Text = "SECURED BY NUL SHIELD"
+    foot.TextTransparency = 1
+    foot.Parent = card
+    task.delay(0.55, function()
+        TweenService:Create(foot, TweenInfo.new(0.4), { TextTransparency = 0 }):Play()
+    end)
+
+    addAnim(function(dt)
+        for i, a in ipairs(auroras) do
+            a.ph = a.ph + dt * a.sp
+            a.obj.Position = UDim2.fromScale(-0.2, a.base + math.sin(a.ph) * a.amp)
+        end
+    end)
+
+    addAnim(function(dt)
+        for i, n in ipairs(nebulas) do
+            n.ph = n.ph + dt * n.sp
+            n.obj.Position = UDim2.fromScale(
+                0.5 + math.cos(n.ph + i * 2.0) * 0.28,
+                0.5 + math.sin(n.ph * 0.85 + i * 1.6) * 0.24
+            )
+        end
+    end)
+
+    addAnim(function(dt)
+        for _, st in ipairs(stars) do
+            st.ph = st.ph + dt * st.sp
+            st.obj.BackgroundTransparency = 0.3 + math.sin(st.ph) * 0.35
+        end
+    end)
+
+    addAnim(function(dt)
+        for _, d in ipairs(dust) do
+            d.y = d.y - dt * d.vy
+            if d.y < -0.02 then
+                d.y = 1.02
+                d.x = math.random()
+            end
+            d.ph = d.ph + dt * 0.8
+            local px = d.x + math.sin(d.ph) * d.drift
+            d.obj.Position = UDim2.fromScale(px, d.y)
+        end
+    end)
+
+    local borderAngle = 0
+    addAnim(function(dt, now)
+        borderAngle = (borderAngle + dt * 60) % 360
+        sg1.Rotation = borderAngle
+        sg2.Rotation = -borderAngle * 0.7
+        stroke2.Transparency = 0.7 + math.sin(now * 2) * 0.1
+        r1g.Rotation = borderAngle
+        r2g.Rotation = -borderAngle * 1.3
+        r3g.Rotation = borderAngle * 1.7
+        core.Size = UDim2.fromScale(0.30 + math.sin(now * 2) * 0.025, 0.30 + math.sin(now * 2) * 0.025)
+        coreGlow.Transparency = 0.5 + math.sin(now * 2) * 0.15
+        for i, op in ipairs(orbitParticles) do
+            local a = op.a0 + now * 1.5
+            op.obj.Position = UDim2.fromScale(
+                0.5 + math.cos(a) * 0.32,
+                0.5 + math.sin(a) * 0.32
+            )
+            op.obj.BackgroundTransparency = 0.2 + math.sin(now * 3 + i) * 0.2
+        end
+    end)
+
+    local verifying, done = false, false
+    doneGlobal = false
+
+    local function setStatus(text, color)
+        status.Text = text
+        status.TextColor3 = color
+        TweenService:Create(status, TweenInfo.new(0.2), { TextTransparency = 0 }):Play()
+    end
+
+    local function shake(intensity)
+        local op = card.Position
+        for i = 1, 8 do
+            local t = (i / 8)
+            local dx = math.random(-10, 10) * intensity * (1 - t * 0.4)
+            card.Position = op + UDim2.fromOffset(dx, 0)
+            cardShadow.Position = card.Position
+            task.wait(0.035)
+        end
+        card.Position = op
+        cardShadow.Position = op
+    end
+
+    local function shockwave(color, count, sizeMax, duration)
+        for i = 1, count do
+            task.spawn(function()
+                local wave = Instance.new("Frame")
+                wave.Size = UDim2.fromOffset(20, 20)
+                wave.Position = UDim2.fromScale(0.5, 0.5)
+                wave.AnchorPoint = Vector2.new(0.5, 0.5)
+                wave.BackgroundTransparency = 1
+                wave.BorderSizePixel = 0
+                wave.ZIndex = 5
+                local wc = Instance.new("UICorner"); wc.CornerRadius = UDim.new(1, 0); wc.Parent = wave
+                local ws = Instance.new("UIStroke")
+                ws.Thickness = 8 - i
+                ws.Color = color
+                ws.Transparency = 0
+                ws.Parent = wave
+                wave.Parent = card
+                task.wait(i * 0.08)
+                TweenService:Create(wave, TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                    Size = UDim2.fromOffset(sizeMax, sizeMax),
+                }):Play()
+                TweenService:Create(ws, TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                    Transparency = 1,
+                }):Play()
+                task.wait(duration + 0.1)
+                if wave then wave:Destroy() end
+            end)
+        end
+    end
+
+    local function particleBurst(color, count, range)
+        for i = 1, count do
+            task.spawn(function()
+                local p = Instance.new("Frame")
+                p.Size = UDim2.fromOffset(5, 5)
+                p.BackgroundColor3 = color
+                p.BorderSizePixel = 0
+                p.Position = UDim2.fromScale(0.5, 0.5)
+                p.AnchorPoint = Vector2.new(0.5, 0.5)
+                p.ZIndex = 6
+                local pc = Instance.new("UICorner"); pc.CornerRadius = UDim.new(1, 0); pc.Parent = p
+                p.Parent = card
+                local a = (i / count) * math.pi * 2 + math.random() * 0.3
+                local dist = range * (0.6 + math.random() * 0.4)
+                local dur = 0.7 + math.random() * 0.4
+                TweenService:Create(p, TweenInfo.new(dur, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                    Position = UDim2.fromScale(0.5 + math.cos(a) * dist, 0.5 + math.sin(a) * dist),
+                    BackgroundTransparency = 1,
+                    Size = UDim2.fromOffset(0, 0),
+                }):Play()
+                task.delay(dur + 0.05, function() if p then p:Destroy() end end)
+            end)
+        end
+    end
+
+    local function flashScreen(color)
+        local f = Instance.new("Frame")
+        f.Size = UDim2.fromScale(1, 1)
+        f.BackgroundColor3 = color
+        f.BackgroundTransparency = 1
+        f.BorderSizePixel = 0
+        f.ZIndex = 100
+        f.Parent = gui
+        TweenService:Create(f, TweenInfo.new(0.15), { BackgroundTransparency = 0.35 }):Play()
+        task.wait(0.2)
+        TweenService:Create(f, TweenInfo.new(0.5), { BackgroundTransparency = 1 }):Play()
+        task.delay(0.6, function() if f then f:Destroy() end end)
+    end
 
     local function doVerify()
         if verifying or done then return end
-        local key = box.Text:gsub("%s+", "")
+        local key = (box.Text or ""):gsub("%s+", "")
         if key == "" then
-            status.Text = "❌ 请输入卡密"
-            status.TextColor3 = Color3.fromRGB(255, 100, 100)
-            status.TextTransparency = 0
+            setStatus("✖  请输入卡密", Color3.fromRGB(255, 100, 100))
+            shake(0.4)
             return
         end
         verifying = true
         btn.Text = "验证中..."
-        status.Text = "⏳ 正在验证..."
-        status.TextColor3 = Color3.fromRGB(180, 180, 220)
-        status.TextTransparency = 0
+        setStatus("◇  正在验证...", Color3.fromRGB(180, 180, 220))
         bg2.Color = ColorSequence.new(Color3.fromRGB(80, 80, 100), Color3.fromRGB(120, 120, 140))
 
-        task.wait(0.6)
+        bar.Size = UDim2.new(0, 0, 0, 3)
+        TweenService:Create(bar, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+            Size = UDim2.new(1, 0, 0, 3),
+        }):Play()
 
-        if key == ValidKey then
+        task.wait(0.65)
+
+        local ok = false
+        if NUL.check(key) then
+            ok = true
+        else
+            local okR, res = pcall(function() return remoteCheck(key) end)
+            if okR and res then ok = true end
+        end
+
+        if ok then
             done = true
-            status.Text = "✅ 验证成功"
-            status.TextColor3 = Color3.fromRGB(100, 255, 150)
-            btn.Text = "✓ 成功"
+            doneGlobal = true
+            if rememberEnabled then
+                NUL.save(key)
+            else
+                NUL.clear()
+            end
+            NUL.setAuthorized()
+
+            setStatus(
+                rememberEnabled and "✔  验证成功 · 已记住卡密" or "✔  验证成功",
+                Color3.fromRGB(100, 255, 150)
+            )
+            btn.Text = "✔  UNLOCKED"
             bg2.Color = ColorSequence.new(Color3.fromRGB(60, 220, 130), Color3.fromRGB(80, 200, 255))
 
-            for i = 1, 16 do
+            if NUL.needSetup() then
                 task.spawn(function()
-                    local p = Instance.new("Frame")
-                    p.Size = UDim2.fromOffset(6, 6)
-                    p.BackgroundColor3 = Color3.fromRGB(120, 255, 180)
-                    p.BorderSizePixel = 0
-                    p.Position = UDim2.fromScale(0.5, 0.5)
-                    p.AnchorPoint = Vector2.new(0.5, 0.5)
-                    local pc = Instance.new("UICorner"); pc.CornerRadius = UDim.new(1, 0); pc.Parent = p
-                    p.Parent = card
-                    local a = (i / 16) * math.pi * 2
-                    TweenService:Create(p, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-                        Position = UDim2.fromScale(0.5 + math.cos(a) * 0.48, 0.5 + math.sin(a) * 0.48),
-                        BackgroundTransparency = 1,
-                        Size = UDim2.fromOffset(0, 0),
-                    }):Play()
-                    task.delay(0.85, function() if p then p:Destroy() end end)
+                    local h = NUL.hashKey(key)
+                    print("========================================")
+                    print("NUL 卡密系统首次部署")
+                    print("请将下方值填入代码 VALID_HASH:")
+                    print("VALID_HASH = \"" .. h .. "\"")
+                    print("========================================")
                 end)
             end
 
+            flashScreen(Color3.fromRGB(180, 255, 220))
+            shockwave(Color3.fromRGB(120, 255, 180), 3, 780, 0.95)
+            particleBurst(Color3.fromRGB(120, 255, 180), 42, 0.52)
             task.wait(0.9)
 
-            local shrink = TweenService:Create(card, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
+            TweenService:Create(card, TweenInfo.new(0.55, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
                 Size = UDim2.fromOffset(0, 0),
                 BackgroundTransparency = 1,
-            })
-            shrink:Play()
-            TweenService:Create(bg, TweenInfo.new(0.5), { BackgroundTransparency = 1 }):Play()
+            }):Play()
+            TweenService:Create(cardShadow, TweenInfo.new(0.55), { BackgroundTransparency = 1 }):Play()
+            TweenService:Create(bg, TweenInfo.new(0.55), { BackgroundTransparency = 1 }):Play()
+            TweenService:Create(auroraLayer, TweenInfo.new(0.55), { BackgroundTransparency = 1 }):Play()
+            TweenService:Create(meteorLayer, TweenInfo.new(0.55), { BackgroundTransparency = 1 }):Play()
+            TweenService:Create(vignette, TweenInfo.new(0.55), { BackgroundTransparency = 1 }):Play()
 
-            shrink.Completed:Wait()
-
-            if starConn then starConn:Disconnect() end
-            if borderConn then borderConn:Disconnect() end
-            if nebConn then nebConn:Disconnect() end
-            gui:Destroy()
-            getgenv().NUL_AUTHORIZED = true
+            task.wait(0.6)
+            cleanup()
         else
-            status.Text = "❌ 卡密错误，请重试"
-            status.TextColor3 = Color3.fromRGB(255, 100, 100)
-            btn.Text = "◆  验 证 卡 密  ◆"
+            setStatus("✖  卡密错误，请重试", Color3.fromRGB(255, 100, 100))
+            btn.Text = "◆  UNLOCK  ◆"
             bg2.Color = ColorSequence.new({
                 ColorSequenceKeypoint.new(0,   Color3.fromRGB(80, 160, 255)),
                 ColorSequenceKeypoint.new(0.5, Color3.fromRGB(180, 100, 255)),
                 ColorSequenceKeypoint.new(1,   Color3.fromRGB(255, 120, 200)),
             })
-            local op = card.Position
-            for _ = 1, 6 do
-                card.Position = op + UDim2.fromOffset(math.random(-8, 8), 0)
-                task.wait(0.04)
-            end
-            card.Position = op
+            bar.Size = UDim2.new(0, 0, 0, 3)
+            shockwave(Color3.fromRGB(255, 90, 95), 2, 620, 0.8)
+            shake(1)
             verifying = false
         end
     end
@@ -446,34 +1049,33 @@ local function runAuth()
     btn.MouseButton1Click:Connect(doVerify)
     box.FocusLost:Connect(function(enter) if enter then doVerify() end end)
 
-    task.delay(0.6, function()
+    task.delay(0.65, function()
         if box then pcall(function() box:CaptureFocus() end) end
     end)
 
-    do
-        local dragging, dragStart, startPos
-        card.InputBegan:Connect(function(i)
-            if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-                dragging = true; dragStart = i.Position; startPos = card.Position
-            end
-        end)
-        UIS.InputChanged:Connect(function(i)
-            if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
-                local d = i.Position - dragStart
-                card.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
-            end
-        end)
-        UIS.InputEnded:Connect(function(i)
-            if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-                dragging = false
-            end
-        end)
-    end
+    local dragging, dragStart, startPos
+    card.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging = true; dragStart = i.Position; startPos = card.Position
+        end
+    end)
+    UIS.InputChanged:Connect(function(i)
+        if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+            local d = i.Position - dragStart
+            card.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+            cardShadow.Position = card.Position
+        end
+    end)
+    UIS.InputEnded:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
 end
 
 runAuth()
 
-repeat task.wait(0.1) until getgenv().NUL_AUTHORIZED
+repeat task.wait(0.1) until NUL.isAuthorized()
 
 local WindUI = loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
 
@@ -514,13 +1116,23 @@ local Window = WindUI:CreateWindow({
 
 Window:EditOpenButton({
     Title = "NUL私人脚本",
-    CornerRadius = UDim.new(4,16),
+    CornerRadius = UDim.new(4, 16),
     StrokeThickness = 1.25,
     Draggable = true,
 })
 
-Window:Tag({ Title = "免费", Radius = 5, Color = Color3.fromHex("#FFB347") })
+Window:Tag({ Title = "PRO", Radius = 5, Color = Color3.fromHex("#FFB347") })
 Window:SetToggleKey(Enum.KeyCode.F, true)
+
+local function guard(fn)
+    return function(...)
+        if not NUL.isAuthorized() then
+            WindUI:Notify({ Title = "未授权", Content = "卡密验证失败", Icon = "lock", Duration = 2 })
+            return
+        end
+        return fn(...)
+    end
+end
 
 local Players    = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -638,9 +1250,9 @@ NoDelayToggle = NoDelayTab:Toggle({
     Title = "启用无延迟",
     Desc = "开启后本地角色贴到目标身后",
     Value = false,
-    Callback = function(s)
+    Callback = guard(function(s)
         if getgenv().NoDelay then getgenv().NoDelay:Enable(s) end
-    end,
+    end),
 })
 
 local NoDelayDropdown
@@ -819,9 +1431,9 @@ do
         Title = "启用 Bang 动作",
         Desc = "只播放本地角色动画，不吸附、不改位置",
         Value = false,
-        Callback = function(state)
+        Callback = guard(function(state)
             if state then startBang() else stopBang() end
-        end,
+        end),
     })
 
     BangTab:Input({
@@ -942,10 +1554,10 @@ do
     FlyToggle = FlyTab:Toggle({
         Title = "启用飞行 (CFrame绕过)", Desc = "纯坐标平移，不生成物理组件，更难被检测",
         Value = false,
-        Callback = function(state)
+        Callback = guard(function(state)
             CONFIG.Enabled = state
             if state then startFly(); startTPWalk() else stopFly(); stopTPWalk() end
-        end,
+        end),
     })
 
     FlyTab:Input({
@@ -968,7 +1580,7 @@ do
     local SpeedToggle
     SpeedToggle = FlyTab:Toggle({
         Title = "暴力加速 (尝试绕过)", Value = false,
-        Callback = function(state)
+        Callback = guard(function(state)
             if state then
                 if not hookmetamethod or not newcclosure then
                     WindUI:Notify({ Title = "不支持", Content = "执行器缺少 hookmetamethod", Icon = "x", Duration = 3 })
@@ -998,26 +1610,26 @@ do
                 local hum = char and char:FindFirstChildOfClass("Humanoid")
                 if hum then hum.WalkSpeed = 16 end
             end
-        end,
+        end),
     })
 
     FlyTab:Space()
     FlyTab:Button({
         Title = "向上传送", Desc = "点击后向上移动 5 格", Icon = "arrow-up",
-        Callback = function()
+        Callback = guard(function()
             local char = LP.Character
             local root = char and char:FindFirstChild("HumanoidRootPart")
             if root then root.CFrame = root.CFrame * CFrame.new(0, 5, 0) end
-        end,
+        end),
     })
 
     FlyTab:Button({
         Title = "向下传送", Desc = "点击后向下移动 5 格", Icon = "arrow-down",
-        Callback = function()
+        Callback = guard(function()
             local char = LP.Character
             local root = char and char:FindFirstChild("HumanoidRootPart")
             if root then root.CFrame = root.CFrame * CFrame.new(0, -5, 0) end
-        end,
+        end),
     })
 
     FlyTab:Space()
@@ -1310,7 +1922,7 @@ do
     OrbitToggle = OrbitTab:Toggle({
         Title = "启用吸附", Desc = "无延迟吸附",
         Value = CONFIG.Enabled,
-        Callback = function(state)
+        Callback = guard(function(state)
             CONFIG.Enabled = state
             if not state then
                 clearTarget()
@@ -1320,7 +1932,7 @@ do
                 if model then setTarget(model, root, hum) end
                 if getgenv().BangAnim then getgenv().BangAnim.Play() end
             end
-        end,
+        end),
     })
 
     local TargetDropdown
@@ -1409,7 +2021,7 @@ local OtherScriptsTab = Window:Tab({ Title = "其他脚本", Icon = "file-code",
 OtherScriptsTab:Paragraph({ Title = "夜脚本", Desc = "点击下方按钮加载脚本" })
 OtherScriptsTab:Button({
     Title = "夜脚本", Desc = "执行远程脚本", Icon = "download",
-    Callback = function()
+    Callback = guard(function()
         local ok, err = pcall(function()
             loadstring(game:HttpGet("https://raw.githubusercontent.com/ylt410/roblox-Script/refs/heads/main/yejiaoben"))()
         end)
@@ -1418,14 +2030,14 @@ OtherScriptsTab:Button({
         else
             WindUI:Notify({ Title = "加载失败", Content = tostring(err), Icon = "x", Duration = 5 })
         end
-    end,
+    end),
 })
 
 OtherScriptsTab:Space()
 OtherScriptsTab:Paragraph({ Title = "皮脚本", Desc = "QQ群 711757444" })
 OtherScriptsTab:Button({
     Title = "皮脚本", Desc = "执行远程脚本", Icon = "download",
-    Callback = function()
+    Callback = guard(function()
         local ok, err = pcall(function()
             getgenv().XiaoPi = "皮脚本QQ群711757444"
             loadstring(game:HttpGet("https://raw.githubusercontent.com/xiaopi77/xiaopi77/main/QQ1002100032-Roblox-Pi-script.lua"))()
@@ -1435,14 +2047,14 @@ OtherScriptsTab:Button({
         else
             WindUI:Notify({ Title = "加载失败", Content = tostring(err), Icon = "x", Duration = 5 })
         end
-    end,
+    end),
 })
 
 OtherScriptsTab:Space()
 OtherScriptsTab:Paragraph({ Title = "TSB Revenant", Desc = "The Strongest Battlegrounds - Revenant" })
 OtherScriptsTab:Button({
     Title = "加载 TSB Revenant", Desc = "执行远程脚本", Icon = "download",
-    Callback = function()
+    Callback = guard(function()
         local ok, err = pcall(function()
             loadstring(game:HttpGet("https://scriptblox.com/raw/The-Strongest-Battlegrounds-Revenant-227279"))()
         end)
@@ -1451,7 +2063,7 @@ OtherScriptsTab:Button({
         else
             WindUI:Notify({ Title = "加载失败", Content = tostring(err), Icon = "x", Duration = 5 })
         end
-    end,
+    end),
 })
 
 local NoCollideFling = {}
@@ -1637,7 +2249,7 @@ do
     LP.CharacterAdded:Connect(function() stopFling() end)
 end
 
-local FlingTab = Window:Tab({ Title = "无碰撞甩飞", Icon = "wind", Locked = false })
+local FlingTab = Window:Tab({ Title = "无碰撞甩飞《娱乐》", Icon = "wind", Locked = false })
 
 FlingTab:Paragraph({ Title = "说明", Desc = "关闭本地所有零件碰撞 + 高速角速度甩飞，视觉无碰撞箱" })
 
@@ -1709,7 +2321,7 @@ FlingTab:Space()
 FlingTab:Toggle({
     Title = "启用无碰撞甩飞", Desc = "开启后立即开始甩飞目标",
     Value = false,
-    Callback = function(s)
+    Callback = guard(function(s)
         if s then
             local ok, err = getgenv().NoCollideFling:Start()
             if not ok then
@@ -1718,7 +2330,7 @@ FlingTab:Toggle({
         else
             getgenv().NoCollideFling:Stop()
         end
-    end,
+    end),
 })
 
 FlingTab:Button({
@@ -1729,7 +2341,7 @@ FlingTab:Button({
     end,
 })
 
-local NoDelayFlingTab = Window:Tab({ Title = "普通甩飞", Icon = "wind", Locked = false })
+local NoDelayFlingTab = Window:Tab({ Title = "无延迟甩飞", Icon = "wind", Locked = false })
 
 do
     local CFG = {
@@ -1827,9 +2439,7 @@ do
         return true
     end
 
-    function CFG.SetTarget(p) CFG.Target = p end
-
-    NoDelayFlingTab:Paragraph({ Title = "说明", Desc = "普通甩飞，零件可能被墙卡住" })
+    NoDelayFlingTab:Paragraph({ Title = "说明", Desc = "无延迟空中也能打到" })
 
     local TD
     TD = NoDelayFlingTab:Dropdown({
@@ -1875,22 +2485,22 @@ do
 
     NoDelayFlingTab:Space()
     NoDelayFlingTab:Toggle({
-        Title = "启用普通甩飞", Value = false,
-        Callback = function(s)
+        Title = "启用无延迟甩飞", Value = false,
+        Callback = guard(function(s)
             if s then
                 local ok, err = startFling()
                 if not ok then WindUI:Notify({ Title = "失败", Content = tostring(err), Icon = "x", Duration = 3 }) end
             else
                 stopFling()
             end
-        end,
+        end),
     })
 
     NoDelayFlingTab:Button({
         Title = "紧急停止", Icon = "square",
         Callback = function()
             stopFling()
-            WindUI:Notify({ Title = "已停止", Content = "普通甩飞已关闭", Icon = "check", Duration = 2 })
+            WindUI:Notify({ Title = "已停止", Content = "无延迟甩飞已关闭", Icon = "check", Duration = 2 })
         end,
     })
 
@@ -1989,7 +2599,7 @@ do
     end
 
     ESPTab:Paragraph({ Title = "玩家透视说明", Desc = "本地显示其他玩家轮廓、名字和距离；只改变你自己的画面。" })
-    ESPTab:Toggle({ Title = "启用玩家 ESP", Desc = "总开关", Value = false, Callback = setESPEnabled })
+    ESPTab:Toggle({ Title = "启用玩家 ESP", Desc = "总开关", Value = false, Callback = guard(setESPEnabled) })
     ESPTab:Toggle({
         Title = "轮廓高亮（隔墙可见）", Value = true,
         Callback = function(state)
@@ -2074,6 +2684,22 @@ local themeList = {
 SettingsTab:Dropdown({
     Title = "切换主题", Values = themeList, Value = "Dark",
     Callback = function(selected) WindUI:SetTheme(selected) end,
+})
+
+SettingsTab:Space()
+SettingsTab:Button({
+    Title = "清除记住的卡密",
+    Desc = "下次执行脚本时需重新输入",
+    Icon = "trash-2",
+    Callback = function()
+        local ok = NUL.clear()
+        WindUI:Notify({
+            Title = ok and "已清除" or "失败",
+            Content = ok and "卡密记忆已删除" or "执行器不支持 delfile",
+            Icon = ok and "check" or "x",
+            Duration = 3,
+        })
+    end,
 })
 
 SettingsTab:Space()
