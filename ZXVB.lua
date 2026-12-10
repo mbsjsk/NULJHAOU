@@ -118,20 +118,8 @@ local function runAuth()
     local LP           = Players.LocalPlayer
     local PG           = LP:WaitForChild("PlayerGui")
 
+    -- 读取保存的卡密，但不自动登录，仅用于填充输入框
     local savedAuto = NUL.readSaved()
-    if savedAuto and savedAuto ~= "" then
-        local autoOK = false
-        if NUL.check(savedAuto) then
-            autoOK = true
-        else
-            local okR, res = pcall(function() return remoteCheck(savedAuto) end)
-            if okR and res then autoOK = true end
-        end
-        if autoOK then
-            NUL.setAuthorized()
-            return
-        end
-    end
 
     local old = PG:FindFirstChild("NUL_CardAuth")
     if old then old:Destroy() end
@@ -609,7 +597,7 @@ local function runAuth()
     box.TextColor3 = Color3.fromRGB(240, 245, 255)
     box.TextXAlignment = Enum.TextXAlignment.Left
     box.ClearTextOnFocus = false
-    box.Text = NUL.readSaved() or ""
+    box.Text = savedAuto or ""  -- 自动填充已保存的卡密
     box.TextTransparency = 1
     box.Parent = inputBox
     task.delay(0.35, function()
@@ -1073,9 +1061,303 @@ local function runAuth()
     end)
 end
 
+local function PlayGodTierOpening()
+    local TweenService = game:GetService("TweenService")
+    local RunService = game:GetService("RunService")
+    local UIS = game:GetService("UserInputService")
+    local PG = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "NUL_GodTier"
+    gui.IgnoreGuiInset = true
+    gui.DisplayOrder = 9999999
+    gui.Parent = PG
+
+    -- ================= 1. 极光星云背景 =================
+    local bg = Instance.new("Frame")
+    bg.Size = UDim2.fromScale(1, 1)
+    bg.BackgroundColor3 = Color3.fromRGB(1, 0, 3)
+    bg.BorderSizePixel = 0
+    bg.Parent = gui
+
+    local aurora = Instance.new("Frame")
+    aurora.Size = UDim2.fromOffset(4000, 4000)
+    aurora.Position = UDim2.fromScale(0.5, 0.5)
+    aurora.AnchorPoint = Vector2.new(0.5, 0.5)
+    aurora.BackgroundTransparency = 0.85
+    aurora.Parent = bg
+    local auroraG = Instance.new("UIGradient")
+    auroraG.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(100, 0, 255)),
+        ColorSequenceKeypoint.new(0.33, Color3.fromRGB(0, 200, 255)),
+        ColorSequenceKeypoint.new(0.66, Color3.fromRGB(255, 0, 150)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(100, 0, 255)),
+    })
+    auroraG.Rotation = 30
+    auroraG.Parent = aurora
+
+    -- ================= 2. 底部多重魔法阵 =================
+    local magicRingWrap = Instance.new("Frame")
+    magicRingWrap.Size = UDim2.fromOffset(2500, 800) -- 模拟3D透视压扁
+    magicRingWrap.Position = UDim2.fromScale(0.5, 1.05)
+    magicRingWrap.AnchorPoint = Vector2.new(0.5, 0.5)
+    magicRingWrap.BackgroundTransparency = 1
+    magicRingWrap.Parent = gui
+
+    local function createRing(sizeOffset, thickness, color, dashed)
+        local r = Instance.new("Frame")
+        r.Size = UDim2.fromOffset(2500 - sizeOffset, 800 - sizeOffset)
+        r.Position = UDim2.fromScale(0.5, 0.5)
+        r.AnchorPoint = Vector2.new(0.5, 0.5)
+        r.BackgroundTransparency = 1
+        r.Parent = magicRingWrap
+        local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(1, 0); rc.Parent = r
+        local rs = Instance.new("UIStroke")
+        rs.Thickness = thickness
+        rs.Color = color
+        rs.Transparency = dashed and 0.6 or 0.2
+        rs.Parent = r
+        return r
+    end
+
+    local r1 = createRing(0, 4, Color3.fromRGB(100, 200, 255), false)
+    local r2 = createRing(300, 6, Color3.fromRGB(255, 100, 255), true)
+    local r3 = createRing(600, 2, Color3.fromRGB(100, 255, 200), false)
+
+    -- ================= 3. 核心水晶 (多重折射) =================
+    local crystalWrap = Instance.new("Frame")
+    crystalWrap.Size = UDim2.fromOffset(400, 400)
+    crystalWrap.Position = UDim2.fromScale(0.5, 0.5)
+    crystalWrap.AnchorPoint = Vector2.new(0.5, 0.5)
+    crystalWrap.BackgroundTransparency = 1
+    crystalWrap.ZIndex = 10
+    crystalWrap.Parent = gui
+
+    -- 全屏泛光 (极亮)
+    local bloom = Instance.new("Frame")
+    bloom.Size = UDim2.fromOffset(1200, 1200)
+    bloom.Position = UDim2.fromScale(0.5, 0.5)
+    bloom.AnchorPoint = Vector2.new(0.5, 0.5)
+    bloom.BackgroundColor3 = Color3.fromRGB(220, 240, 255)
+    bloom.BackgroundTransparency = 0.5
+    bloom.Parent = crystalWrap
+    local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(1, 0); bc.Parent = bloom
+    local bgG = Instance.new("UIGradient")
+    bgG.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0),
+        NumberSequenceKeypoint.new(0.15, 0.4),
+        NumberSequenceKeypoint.new(0.5, 0.9),
+        NumberSequenceKeypoint.new(1, 1),
+    })
+    bgG.Parent = bloom
+
+    -- 外层大菱形 (线框)
+    local d3 = Instance.new("Frame")
+    d3.Size = UDim2.fromOffset(280, 280)
+    d3.Position = UDim2.fromScale(0.5, 0.5)
+    d3.AnchorPoint = Vector2.new(0.5, 0.5)
+    d3.Rotation = 45
+    d3.BackgroundTransparency = 1
+    d3.Parent = crystalWrap
+    local d3S = Instance.new("UIStroke"); d3S.Thickness = 2; d3S.Color = Color3.fromRGB(255, 150, 255); d3S.Transparency = 0.4; d3S.Parent = d3
+
+    -- 中层菱形 (线框)
+    local d2 = Instance.new("Frame")
+    d2.Size = UDim2.fromOffset(180, 180)
+    d2.Position = UDim2.fromScale(0.5, 0.5)
+    d2.AnchorPoint = Vector2.new(0.5, 0.5)
+    d2.Rotation = 45
+    d2.BackgroundTransparency = 1
+    d2.Parent = crystalWrap
+    local d2S = Instance.new("UIStroke"); d2S.Thickness = 4; d2S.Color = Color3.fromRGB(150, 220, 255); d2S.Transparency = 0.2; d2S.Parent = d2
+
+    -- 内层纯白实心菱形
+    local d1 = Instance.new("Frame")
+    d1.Size = UDim2.fromOffset(100, 100)
+    d1.Position = UDim2.fromScale(0.5, 0.5)
+    d1.AnchorPoint = Vector2.new(0.5, 0.5)
+    d1.Rotation = 45
+    d1.BackgroundColor3 = Color3.new(1, 1, 1)
+    d1.Parent = crystalWrap
+    local d1S = Instance.new("UIStroke"); d1S.Thickness = 15; d1S.Color = Color3.new(1, 1, 1); d1S.Transparency = 0.3; d1S.Parent = d1
+
+    -- ================= 4. 暴力光剑扫射 =================
+    local function createBlade(rotation)
+        local blade = Instance.new("Frame")
+        blade.Size = UDim2.new(0, 0, 0, 3)
+        blade.Position = UDim2.fromScale(0.5, 0.5)
+        blade.AnchorPoint = Vector2.new(0.5, 0.5)
+        blade.BackgroundColor3 = Color3.new(1, 1, 1)
+        blade.Rotation = rotation
+        blade.ZIndex = 15
+        blade.Parent = gui
+        local bG = Instance.new("UIGradient")
+        bG.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1)})
+        bG.Parent = blade
+        
+        task.delay(0.2, function()
+            TweenService:Create(blade, TweenInfo.new(1.5, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {
+                Size = UDim2.new(3, 0, 0, 5)
+            }):Play()
+            task.wait(0.5)
+            TweenService:Create(blade, TweenInfo.new(1), {BackgroundTransparency = 1}):Play()
+            task.delay(1, function() blade:Destroy() end)
+        end)
+    end
+    
+    for i = 1, 4 do
+        createBlade((i-1) * 45)
+    end
+
+    -- ================= 5. 文字 =================
+    local title = Instance.new("TextLabel")
+    title.Size = UDim2.new(1, 0, 0, 100)
+    title.Position = UDim2.fromScale(0.5, 0.8)
+    title.AnchorPoint = Vector2.new(0.5, 0.5)
+    title.BackgroundTransparency = 1
+    title.Font = Enum.Font.GothamBlack
+    title.TextSize = 72
+    title.TextColor3 = Color3.new(1, 1, 1)
+    title.TextTransparency = 1
+    title.Text = "N U L"
+    title.ZIndex = 20
+    title.Parent = gui
+    local tGrad = Instance.new("UIGradient")
+    tGrad.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(160, 220, 255), Color3.fromRGB(180, 100, 255))
+    tGrad.Rotation = 90
+    tGrad.Parent = title
+
+    -- ================= 6. 动画控制 =================
+    local startTime = tick()
+    local isEnding = false
+    local conns = {}
+
+    -- 入场缩放
+    crystalWrap.Size = UDim2.fromOffset(0, 0)
+    TweenService:Create(crystalWrap, TweenInfo.new(1.5, Enum.EasingStyle.Elastic, Enum.EasingDirection.Out), {
+        Size = UDim2.fromOffset(400, 400)
+    }):Play()
+
+    task.delay(1.5, function()
+        title.TextTransparency = 0
+        title.Position = UDim2.fromScale(0.5, 0.7)
+        TweenService:Create(title, TweenInfo.new(1, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+            Position = UDim2.fromScale(0.5, 0.8)
+        }):Play()
+    end)
+
+    -- 主循环渲染
+    table.insert(conns, RunService.RenderStepped:Connect(function(dt)
+        if isEnding then return end
+        local now = tick() - startTime
+
+        -- 背景极光
+        aurora.Rotation = now * 2
+        
+        -- 魔法阵旋转
+        r1.Rotation = now * 10
+        r2.Rotation = -now * 20
+        r3.Rotation = now * 30
+
+        -- 核心泛光律动
+        local pulse = 1 + math.sin(now * 4) * 0.1
+        bloom.Size = UDim2.fromOffset(1200 * pulse, 1200 * pulse)
+        bloom.BackgroundTransparency = 0.4 + math.sin(now * 3) * 0.15
+
+        -- 多重菱形反向旋转
+        d1.Rotation = 45 + now * 15
+        d2.Rotation = 45 - now * 10
+        d3.Rotation = 45 + now * 5
+        
+        -- 菱形呼吸缩放
+        local scale = 1 + math.sin(now * 5) * 0.05
+        d1.Size = UDim2.fromOffset(100 * scale, 100 * scale)
+        d2.Size = UDim2.fromOffset(180 * scale, 180 * scale)
+        d3.Size = UDim2.fromOffset(280 * scale, 280 * scale)
+    end))
+
+    -- ================= 7. 终极退场 (白屏+黑边) =================
+    local function triggerEnd()
+        if isEnding then return end
+        isEnding = true
+
+        local endLayer = Instance.new("Frame")
+        endLayer.Size = UDim2.fromScale(1, 1)
+        endLayer.BackgroundTransparency = 1
+        endLayer.ZIndex = 50
+        endLayer.Parent = gui
+
+        -- 白屏爆闪
+        local flash = Instance.new("Frame")
+        flash.Size = UDim2.fromScale(1, 1)
+        flash.BackgroundColor3 = Color3.new(1, 1, 1)
+        flash.BackgroundTransparency = 1
+        flash.ZIndex = 60
+        flash.Parent = endLayer
+
+        -- 黑边
+        local topBar = Instance.new("Frame")
+        topBar.Size = UDim2.fromScale(1, 0)
+        topBar.Position = UDim2.fromScale(0, 0)
+        topBar.BackgroundColor3 = Color3.new(0, 0, 0)
+        topBar.ZIndex = 70
+        topBar.Parent = endLayer
+
+        local botBar = Instance.new("Frame")
+        botBar.Size = UDim2.fromScale(1, 0)
+        botBar.Position = UDim2.fromScale(0, 1)
+        botBar.AnchorPoint = Vector2.new(0, 1)
+        botBar.BackgroundColor3 = Color3.new(0, 0, 0)
+        botBar.ZIndex = 70
+        botBar.Parent = endLayer
+
+        -- 爆炸中心
+        TweenService:Create(d1, TweenInfo.new(0.4, Enum.EasingStyle.Exponential), {
+            Size = UDim2.fromOffset(3000, 3000), BackgroundTransparency = 1, Rotation = 360
+        }):Play()
+        TweenService:Create(bloom, TweenInfo.new(0.4), {
+            Size = UDim2.fromOffset(5000, 5000), BackgroundTransparency = 1
+        }):Play()
+
+        -- 闪白
+        TweenService:Create(flash, TweenInfo.new(0.15), {BackgroundTransparency = 0}):Play()
+        TweenService:Create(title, TweenInfo.new(0.2), {TextTransparency = 1}):Play()
+        TweenService:Create(r1, TweenInfo.new(0.3), {BackgroundTransparency = 1}):Play()
+        TweenService:Create(r2, TweenInfo.new(0.3), {BackgroundTransparency = 1}):Play()
+        TweenService:Create(r3, TweenInfo.new(0.3), {BackgroundTransparency = 1}):Play()
+
+        -- 黑边夹死
+        task.delay(0.15, function()
+            TweenService:Create(flash, TweenInfo.new(0.6), {BackgroundTransparency = 1}):Play()
+            TweenService:Create(topBar, TweenInfo.new(0.6, Enum.EasingStyle.Exponential), {Size = UDim2.fromScale(1, 0.5)}):Play()
+            TweenService:Create(botBar, TweenInfo.new(0.6, Enum.EasingStyle.Exponential), {Size = UDim2.fromScale(1, 0.5)}):Play()
+        end)
+
+        task.wait(1)
+        if skipConn then skipConn:Disconnect() end
+        for _, c in ipairs(conns) do c:Disconnect() end
+        gui:Destroy()
+    end
+
+    local skipConn
+    skipConn = UIS.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            triggerEnd()
+        end
+    end)
+
+    task.delay(5, function()
+        if not isEnding then triggerEnd() end
+    end)
+end
+
 runAuth()
 
+-- 等待用户手动点击验证按钮
 repeat task.wait(0.1) until NUL.isAuthorized()
+
+-- 验证成功后，播放“神明降临”开场动画
+PlayGodTierOpening()
 
 local WindUI = loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
 
@@ -1273,44 +1555,72 @@ NoDelayDropdown = NoDelayTab:Dropdown({
     end,
 })
 
+-- 玩家列表采用事件驱动更新，不使用循环扫描
+local updateQueued = false
+
 local function buildNoDelayNames()
     local names = {}
-    for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= LP then names[#names + 1] = p.Name end
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LP then
+            names[#names + 1] = player.Name
+        end
     end
     table.sort(names)
     return names
 end
 
-local function syncNoDelayDropdown(names)
+local function syncNoDelayDropdown()
     if not NoDelayDropdown then return end
-    pcall(function() NoDelayDropdown:SetValues(names) end)
-    pcall(function() NoDelayDropdown:Refresh(names) end)
+
+    local names = buildNoDelayNames()
+
+    -- 优先调用一种刷新方法；另一种仅作为兼容回退，避免重复刷新
+    local ok = pcall(function()
+        NoDelayDropdown:Refresh(names)
+    end)
+    if not ok then
+        pcall(function()
+            NoDelayDropdown:SetValues(names)
+        end)
+    end
+end
+
+local function queueNoDelayUpdate()
+    if updateQueued then return end
+    updateQueued = true
+
+    task.defer(function()
+        updateQueued = false
+        syncNoDelayDropdown()
+    end)
 end
 
 NoDelayTab:Button({
     Title = "刷新玩家列表",
     Icon = "refresh-cw",
     Callback = function()
-        syncNoDelayDropdown(buildNoDelayNames())
+        syncNoDelayDropdown()
     end,
 })
+
+Players.PlayerAdded:Connect(function(player)
+    if player ~= LP then
+        queueNoDelayUpdate()
+    end
+end)
 
 Players.PlayerRemoving:Connect(function(player)
     local nd = getgenv().NoDelay
     if nd and nd:GetTarget() == player then
         nd:Cleanup()
-        if NoDelayToggle then pcall(function() NoDelayToggle:Set(false) end) end
+        if NoDelayToggle then
+            pcall(function()
+                NoDelayToggle:Set(false)
+            end)
+        end
     end
-    task.defer(function() syncNoDelayDropdown(buildNoDelayNames()) end)
-end)
 
-Players.PlayerAdded:Connect(function(player)
-    if player == LP then return end
-    task.defer(function()
-        task.wait(0.2)
-        syncNoDelayDropdown(buildNoDelayNames())
-    end)
+    queueNoDelayUpdate()
 end)
 
 NoDelayTab:Space()
@@ -1652,7 +1962,7 @@ local BangPlayers    = Players
 local BangRunService = RunService
 local BangLP         = LP
 
-local BangAnimCfg = { Play = true, Speed = 1 }
+local BangAnimCfg = { Play = false, Speed = 1 }
 local BangState = { Track = nil, Anim = nil }
 
 local function stopBangAnim()
@@ -1712,13 +2022,21 @@ BangLP.CharacterAdded:Connect(function()
     stopBangAnim()
     if BangAnimCfg.Play then
         task.wait(0.3)
-        playBangAnim()
+        -- 等待期间如果功能已关闭，就不再播放
+        if BangAnimCfg.Play then
+            playBangAnim()
+        end
     end
 end)
 
 getgenv().BangAnim = {
-    Play = playBangAnim,
-    Stop = stopBangAnim,
+    -- 通过统一开关同步状态，避免 Stop 后重生监听仍认为动画处于开启状态
+    Play = function()
+        setBangEnabled(true)
+    end,
+    Stop = function()
+        setBangEnabled(false)
+    end,
     SetEnabled = setBangEnabled,
     SetSpeed = setBangSpeed,
 }
@@ -1951,14 +2269,52 @@ do
         end,
     })
 
+    -- 目标玩家列表：玩家进入/退出时自动更新，并合并短时间内的刷新请求
+    local orbitListUpdateQueued = false
+
+    local function syncOrbitTargetDropdown()
+        if not TargetDropdown then return end
+
+        local names = playerNames()
+        local ok = pcall(function()
+            TargetDropdown:Refresh(names, CONFIG.TargetName)
+        end)
+
+        if not ok then
+            pcall(function()
+                TargetDropdown:SetValues(names)
+            end)
+        end
+    end
+
+    local function queueOrbitTargetUpdate()
+        if orbitListUpdateQueued then return end
+        orbitListUpdateQueued = true
+
+        task.defer(function()
+            orbitListUpdateQueued = false
+            syncOrbitTargetDropdown()
+        end)
+    end
+
+    Players.PlayerAdded:Connect(function(player)
+        if player ~= LP then
+            queueOrbitTargetUpdate()
+        end
+    end)
+
+    Players.PlayerRemoving:Connect(function(player)
+        if CONFIG.TargetName == player.Name then
+            CONFIG.TargetName = nil
+            clearTarget()
+        end
+        queueOrbitTargetUpdate()
+    end)
+
     OrbitTab:Button({
         Title = "刷新玩家列表", Desc = "重新刷新",
         Callback = function()
-            local names = playerNames()
-            if TargetDropdown then
-                pcall(function() TargetDropdown:Refresh(names, CONFIG.TargetName) end)
-                pcall(function() TargetDropdown:SetValues(names) end)
-            end
+            syncOrbitTargetDropdown()
         end,
     })
 
@@ -2064,281 +2420,6 @@ OtherScriptsTab:Button({
             WindUI:Notify({ Title = "加载失败", Content = tostring(err), Icon = "x", Duration = 5 })
         end
     end),
-})
-
-local NoCollideFling = {}
-do
-    local CFG = {
-        Enabled = false, Target = nil, Power = 20000, Interval = 0.01,
-        Mode = "旋转", Restore = true, AllPlayers = false, FlingDuration = 4,
-    }
-    local ST = { conn = nil, origPos = nil, origRepRoot = nil, origHipHeight = nil, origParts = {} }
-
-    local function getChar(p) local c = p and p.Character; return (c and c.Parent) and c or nil end
-    local function getHRP(c) return c and c:FindFirstChild("HumanoidRootPart") end
-    local function getHum(c) return c and c:FindFirstChildOfClass("Humanoid") end
-
-    local function setRepRoot(inst, target)
-        if type(sethiddenproperty) ~= "function" then return end
-        local IH = getrenv and getrenv().InstanceHandle
-        if IH then
-            local ok = pcall(sethiddenproperty, inst, "PhysicsRepRootRef", IH.new(target))
-            if ok then return end
-        end
-        pcall(sethiddenproperty, inst, "PhysicsRepRootPart", target)
-    end
-
-    local function getRepRoot(inst)
-        if type(gethiddenproperty) ~= "function" then return nil end
-        local ok, res = pcall(gethiddenproperty, inst, "PhysicsRepRootPart")
-        if ok and typeof(res) == "Instance" then return res end
-        return nil
-    end
-
-    local function disableAllCollisions(char)
-        ST.origParts = {}
-        for _, part in ipairs(char:GetDescendants()) do
-            if part:IsA("BasePart") then
-                ST.origParts[part] = { collide = part.CanCollide, massless = part.Massless }
-                part.CanCollide = false
-                part.Massless = true
-                part.CanQuery = false
-                part.CanTouch = false
-            end
-        end
-    end
-
-    local function restoreAllCollisions(char)
-        for part, orig in pairs(ST.origParts) do
-            if part and part.Parent then
-                pcall(function()
-                    part.CanCollide = orig.collide
-                    part.Massless = orig.massless
-                end)
-            end
-        end
-        ST.origParts = {}
-    end
-
-    local function stopFling()
-        CFG.Enabled = false
-        if ST.conn then ST.conn:Disconnect(); ST.conn = nil end
-        local myChar = getChar(LP)
-        local myHRP  = getHRP(myChar)
-        local hum    = getHum(myChar)
-        if myHRP then
-            myHRP.AssemblyLinearVelocity = Vector3.zero
-            myHRP.AssemblyAngularVelocity = Vector3.zero
-            setRepRoot(myHRP, ST.origRepRoot or myHRP)
-        end
-        if hum then
-            pcall(function()
-                hum.PlatformStand = false
-                hum.AutoRotate = true
-                if ST.origHipHeight then hum.HipHeight = ST.origHipHeight end
-            end)
-        end
-        if myChar then restoreAllCollisions(myChar) end
-        if CFG.Restore and ST.origPos and myHRP then myHRP.CFrame = ST.origPos end
-        ST.origPos, ST.origRepRoot, ST.origHipHeight = nil, nil, nil
-    end
-
-    local function startFling()
-        if not CFG.Target and not CFG.AllPlayers then return false, "请先选择目标" end
-        local myChar = getChar(LP)
-        local myHRP  = getHRP(myChar)
-        local hum    = getHum(myChar)
-        if not (myHRP and hum) then return false, "自己没有角色" end
-        if not CFG.AllPlayers and not getHRP(getChar(CFG.Target)) then
-            return false, "目标没有角色"
-        end
-
-        stopFling()
-        CFG.Enabled = true
-        ST.origPos = myHRP.CFrame
-        ST.origRepRoot = getRepRoot(myHRP) or myHRP
-        ST.origHipHeight = hum.HipHeight
-
-        disableAllCollisions(myChar)
-        pcall(function()
-            hum.AutoRotate = false
-            hum.PlatformStand = true
-            hum.HipHeight = 0.001
-        end)
-
-        local tickCounter = 0
-        local currentIndex = 1
-        local targetStartTime = tick()
-
-        ST.conn = RunService.Heartbeat:Connect(function()
-            if not CFG.Enabled then return end
-            local myChar2 = getChar(LP)
-            local myHRP2  = getHRP(myChar2)
-            if not myHRP2 then stopFling(); return end
-
-            tickCounter += 1
-            local power = CFG.Power
-
-            local targets = {}
-            if CFG.AllPlayers then
-                for _, p in ipairs(Players:GetPlayers()) do
-                    if p ~= LP then
-                        local tHRP = getHRP(getChar(p))
-                        if tHRP then targets[#targets + 1] = tHRP end
-                    end
-                end
-            else
-                local tHRP = getHRP(getChar(CFG.Target))
-                if tHRP then targets[1] = tHRP end
-            end
-            if #targets == 0 then stopFling(); return end
-
-            local tHRP2
-            if CFG.AllPlayers then
-                local now = tick()
-                if now - targetStartTime >= CFG.FlingDuration then
-                    targetStartTime = now
-                    currentIndex += 1
-                    if currentIndex > #targets then currentIndex = 1 end
-                end
-                if currentIndex > #targets then currentIndex = 1 end
-                tHRP2 = targets[currentIndex]
-            else
-                tHRP2 = targets[1]
-            end
-
-            if CFG.Mode == "旋转" then
-                myHRP2.CFrame = tHRP2.CFrame
-                myHRP2.AssemblyAngularVelocity = Vector3.new(power, power, power)
-                myHRP2.AssemblyLinearVelocity = Vector3.zero
-            elseif CFG.Mode == "抖动" then
-                local angle = tick() * 60
-                local offset = CFrame.new(math.cos(angle) * 2, math.sin(angle * 1.3) * 2, math.sin(angle) * 2)
-                myHRP2.CFrame = tHRP2.CFrame * offset
-                myHRP2.AssemblyAngularVelocity = Vector3.new(power, power, power)
-                myHRP2.AssemblyLinearVelocity = Vector3.new(
-                    math.random(-power, power), math.random(-power, power), math.random(-power, power)
-                ) * 0.01
-            elseif CFG.Mode == "瞬移" then
-                local offset = CFrame.new(math.random(-3, 3), math.random(-3, 3), math.random(-3, 3))
-                myHRP2.CFrame = tHRP2.CFrame * offset
-                myHRP2.AssemblyAngularVelocity = Vector3.new(power, power, power)
-            end
-
-            setRepRoot(myHRP2, tHRP2)
-
-            if tickCounter % math.max(1, math.floor(CFG.Interval / 0.016)) == 0 then
-                myHRP2.AssemblyLinearVelocity = Vector3.zero
-            end
-        end)
-        return true
-    end
-
-    function NoCollideFling:SetTarget(p) CFG.Target = p end
-    function NoCollideFling:SetAllPlayers(b) CFG.AllPlayers = b end
-    function NoCollideFling:SetPower(n) CFG.Power = math.clamp(n, 100, 50000) end
-    function NoCollideFling:SetInterval(n) CFG.Interval = math.clamp(n, 0.005, 0.2) end
-    function NoCollideFling:SetMode(m) CFG.Mode = m end
-    function NoCollideFling:SetRestore(b) CFG.Restore = b end
-    function NoCollideFling:SetDuration(n) CFG.FlingDuration = math.clamp(n, 1, 30) end
-    function NoCollideFling:Start() return startFling() end
-    function NoCollideFling:Stop() stopFling() end
-    function NoCollideFling:IsRunning() return CFG.Enabled end
-
-    getgenv().NoCollideFling = NoCollideFling
-    LP.CharacterAdded:Connect(function() stopFling() end)
-end
-
-local FlingTab = Window:Tab({ Title = "无碰撞甩飞《娱乐》", Icon = "wind", Locked = false })
-
-FlingTab:Paragraph({ Title = "说明", Desc = "关闭本地所有零件碰撞 + 高速角速度甩飞，视觉无碰撞箱" })
-
-local FlingTargetDropdown
-FlingTargetDropdown = FlingTab:Dropdown({
-    Title = "选择目标", Desc = "要甩飞的玩家",
-    Values = (function()
-        local t = {}
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p ~= LP then t[#t + 1] = p.Name end
-        end
-        table.sort(t)
-        return t
-    end)(),
-    Callback = function(v)
-        local p = v and Players:FindFirstChild(v)
-        getgenv().NoCollideFling:SetTarget(p)
-    end,
-})
-
-FlingTab:Button({
-    Title = "刷新玩家列表", Icon = "refresh-cw",
-    Callback = function()
-        local names = {}
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p ~= LP then names[#names + 1] = p.Name end
-        end
-        table.sort(names)
-        pcall(function() FlingTargetDropdown:Refresh(names) end)
-        pcall(function() FlingTargetDropdown:SetValues(names) end)
-    end,
-})
-
-FlingTab:Toggle({
-    Title = "全部甩飞", Desc = "轮流甩飞所有玩家，每个持续 4 秒",
-    Value = false,
-    Callback = function(s) getgenv().NoCollideFling:SetAllPlayers(s) end,
-})
-
-FlingTab:Input({
-    Title = "每个玩家甩飞时长", Desc = "全部甩飞模式下，每个玩家持续甩多少秒",
-    Placeholder = "4", Value = "4",
-    Callback = function(v) local n = tonumber(v); if n then getgenv().NoCollideFling:SetDuration(n) end end,
-})
-
-FlingTab:Dropdown({
-    Title = "甩飞模式", Values = { "旋转", "抖动", "瞬移" }, Value = "旋转",
-    Callback = function(v) getgenv().NoCollideFling:SetMode(v) end,
-})
-
-FlingTab:Input({
-    Title = "力度", Desc = "角速度强度，建议 5000~20000",
-    Placeholder = "20000", Value = "20000",
-    Callback = function(v) local n = tonumber(v); if n then getgenv().NoCollideFling:SetPower(n) end end,
-})
-
-FlingTab:Input({
-    Title = "间隔", Desc = "速度清零间隔（秒），越小越猛",
-    Placeholder = "0.01", Value = "0.01",
-    Callback = function(v) local n = tonumber(v); if n then getgenv().NoCollideFling:SetInterval(n) end end,
-})
-
-FlingTab:Toggle({
-    Title = "结束时回原位", Value = true,
-    Callback = function(s) getgenv().NoCollideFling:SetRestore(s) end,
-})
-
-FlingTab:Space()
-FlingTab:Toggle({
-    Title = "启用无碰撞甩飞", Desc = "开启后立即开始甩飞目标",
-    Value = false,
-    Callback = guard(function(s)
-        if s then
-            local ok, err = getgenv().NoCollideFling:Start()
-            if not ok then
-                WindUI:Notify({ Title = "失败", Content = tostring(err), Icon = "x", Duration = 3 })
-            end
-        else
-            getgenv().NoCollideFling:Stop()
-        end
-    end),
-})
-
-FlingTab:Button({
-    Title = "紧急停止", Desc = "立即停止并恢复自己", Icon = "square",
-    Callback = function()
-        getgenv().NoCollideFling:Stop()
-        WindUI:Notify({ Title = "已停止", Content = "无碰撞甩飞已关闭", Icon = "check", Duration = 2 })
-    end,
 })
 
 local NoDelayFlingTab = Window:Tab({ Title = "无延迟甩飞", Icon = "wind", Locked = false })
@@ -2455,16 +2536,62 @@ do
         Callback = function(v) CFG.Target = v and Players:FindFirstChild(v) or nil end,
     })
 
+    -- 玩家目标列表：进入/退出时自动更新，合并短时间内的刷新请求
+    local flingListUpdateQueued = false
+
+    local function buildFlingTargetNames()
+        local names = {}
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player ~= LP then
+                names[#names + 1] = player.Name
+            end
+        end
+        table.sort(names)
+        return names
+    end
+
+    local function syncFlingTargetDropdown()
+        if not TD then return end
+
+        local names = buildFlingTargetNames()
+        local ok = pcall(function()
+            TD:Refresh(names)
+        end)
+
+        if not ok then
+            pcall(function()
+                TD:SetValues(names)
+            end)
+        end
+    end
+
+    local function queueFlingTargetUpdate()
+        if flingListUpdateQueued then return end
+        flingListUpdateQueued = true
+
+        task.defer(function()
+            flingListUpdateQueued = false
+            syncFlingTargetDropdown()
+        end)
+    end
+
+    Players.PlayerAdded:Connect(function(player)
+        if player ~= LP then
+            queueFlingTargetUpdate()
+        end
+    end)
+
+    Players.PlayerRemoving:Connect(function(player)
+        if CFG.Target == player then
+            CFG.Target = nil
+        end
+        queueFlingTargetUpdate()
+    end)
+
     NoDelayFlingTab:Button({
         Title = "刷新玩家列表", Icon = "refresh-cw",
         Callback = function()
-            local names = {}
-            for _, p in ipairs(Players:GetPlayers()) do
-                if p ~= LP then names[#names + 1] = p.Name end
-            end
-            table.sort(names)
-            pcall(function() TD:Refresh(names) end)
-            pcall(function() TD:SetValues(names) end)
+            syncFlingTargetDropdown()
         end,
     })
 
@@ -2645,16 +2772,29 @@ do
             end)
         end
     end
-    table.insert(ESP.Connections, RunService.Heartbeat:Connect(function()
-        if not ESP.Enabled then return end
+    -- ESP 不必每帧刷新：限制为每 0.15 秒更新一次，降低持续遍历开销
+    local espUpdateElapsed = 0
+    table.insert(ESP.Connections, RunService.Heartbeat:Connect(function(dt)
+        if not ESP.Enabled then
+            espUpdateElapsed = 0
+            return
+        end
+
+        espUpdateElapsed += dt
+        if espUpdateElapsed < 0.15 then return end
+        espUpdateElapsed = 0
+
         for player, entry in pairs(ESP.Entries) do
-            if not player.Parent or not player.Character then
+            local character = player.Character
+            if not player.Parent or not character then
                 removePlayerESP(player)
             else
                 updateLabel(player, entry)
                 if entry.Highlight then
                     entry.Highlight.Enabled = ESP.ShowOutline
-                    entry.Highlight.Adornee = player.Character
+                    if entry.Highlight.Adornee ~= character then
+                        entry.Highlight.Adornee = character
+                    end
                 end
             end
         end
@@ -2808,5 +2948,281 @@ SettingsTab:Button({
         end
     end,
 })
+
+-- ==========================================
+-- 通用自瞄系统 (Aimbot + FOV视觉)
+-- ==========================================
+local AimbotTab = Window:Tab({ Title = "自瞄", Icon = "crosshair", Locked = false })
+
+do
+    local CONFIG = {
+        Enabled = false,
+        TeamCheck = true,
+        WallCheck = true,
+        AimPart = "Head", -- 默认瞄准头部
+        FOV = 150,
+        MaxDistance = 500,
+        Smoothness = 0.15,
+        HoldToAim = true, -- 是否按住右键才自瞄
+        BindKey = Enum.UserInputType.MouseButton2, -- 默认鼠标右键
+        ShowFOV = true -- 新增：显示FOV范围圈
+    }
+
+    local Players = game:GetService("Players")
+    local RunService = game:GetService("RunService")
+    local UserInputService = game:GetService("UserInputService")
+    local Workspace = game:GetService("Workspace")
+    local LP = Players.LocalPlayer
+    local Camera = Workspace.CurrentCamera
+    local PlayerGui = LP:WaitForChild("PlayerGui")
+
+    local isAiming = false
+
+    -- === 创建 FOV 视觉圈 ===
+    local fovGui = Instance.new("ScreenGui")
+    fovGui.Name = "NUL_Aimbot_FOV"
+    fovGui.ResetOnSpawn = false
+    fovGui.IgnoreGuiInset = true
+    fovGui.DisplayOrder = 999
+    fovGui.Parent = PlayerGui
+
+    local fovCircle = Instance.new("Frame")
+    fovCircle.AnchorPoint = Vector2.new(0.5, 0.5)
+    fovCircle.Position = UDim2.fromScale(0.5, 0.5)
+    fovCircle.BackgroundTransparency = 1
+    fovCircle.BorderSizePixel = 0
+    fovCircle.Visible = false -- 默认隐藏，开启自瞄或显示FOV时出现
+    fovCircle.Parent = fovGui
+
+    local fovCorner = Instance.new("UICorner")
+    fovCorner.CornerRadius = UDim.new(1, 0)
+    fovCorner.Parent = fovCircle
+
+    local fovStroke = Instance.new("UIStroke")
+    fovStroke.Thickness = 1.5
+    fovStroke.Color = Color3.fromRGB(120, 180, 255) -- 与UI主色调一致的蓝
+    fovStroke.Transparency = 0.4
+    fovStroke.Parent = fovCircle
+    
+    -- 更新圈圈大小的函数
+    local function updateFOVVisual()
+        -- 直径 = 半径 * 2
+        fovCircle.Size = UDim2.fromOffset(CONFIG.FOV * 2, CONFIG.FOV * 2)
+        fovCircle.Visible = CONFIG.Enabled and CONFIG.ShowFOV
+    end
+
+    -- 监听屏幕大小变化，保持居中
+    Camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+        fovCircle.Position = UDim2.fromScale(0.5, 0.5)
+    end)
+
+    -- 获取角色部件
+    local function getChar(p) return p and p.Character end
+    local function getHRP(c) return c and c:FindFirstChild("HumanoidRootPart") end
+    local function getHum(c) return c and c:FindFirstChildOfClass("Humanoid") end
+
+    -- 墙壁/视线检测
+    local function isVisible(targetPart)
+        if not CONFIG.WallCheck then return true end
+        local origin = Camera.CFrame.Position
+        local direction = (targetPart.Position - origin).Unit * (targetPart.Position - origin).Magnitude
+        
+        local raycastParams = RaycastParams.new()
+        raycastParams.FilterType = Enum.RaycastFilterType.Exclude
+        -- 排除自己和目标的模型，防止射线打到自己或目标的身体部位
+        raycastParams.FilterDescendantsInstances = {LP.Character, targetPart.Parent}
+        
+        local result = Workspace:Raycast(origin, direction, raycastParams)
+        return result == nil -- 如果没打到墙，说明视线畅通
+    end
+
+    -- 寻找最佳目标
+    local function getBestTarget()
+        local bestTarget = nil
+        local shortestDist = CONFIG.FOV
+        local centerScreen = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+        local myChar = getChar(LP)
+        local myHRP = getHRP(myChar)
+
+        if not myHRP then return nil end
+
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player == LP then continue end
+            
+            -- 队伍检查
+            if CONFIG.TeamCheck and player.Team == LP.Team and player.Team ~= nil then
+                continue
+            end
+
+            local char = getChar(player)
+            local hum = getHum(char)
+            local root = getHRP(char)
+
+            if not (char and hum and root) then continue end
+            if hum.Health <= 0 then continue end
+            
+            -- 距离限制
+            local distance = (myHRP.Position - root.Position).Magnitude
+            if distance > CONFIG.MaxDistance then continue end
+
+            -- 瞄准部位
+            local aimPart = char:FindFirstChild(CONFIG.AimPart)
+            if not aimPart then aimPart = root end
+
+            -- 屏幕位置计算 (FOV)
+            local screenPoint, onScreen = Camera:WorldToViewportPoint(aimPart.Position)
+            if not onScreen then continue end
+
+            local screenDist = (Vector2.new(screenPoint.X, screenPoint.Y) - centerScreen).Magnitude
+            
+            if screenDist < shortestDist then
+                -- 墙壁检查
+                if isVisible(aimPart) then
+                    shortestDist = screenDist
+                    bestTarget = aimPart
+                end
+            end
+        end
+        return bestTarget
+    end
+
+    -- 输入监听
+    UserInputService.InputBegan:Connect(function(input, gameProcessed)
+        if gameProcessed then return end
+        if input.UserInputType == CONFIG.BindKey then
+            isAiming = true
+        end
+    end)
+
+    UserInputService.InputEnded:Connect(function(input, gameProcessed)
+        if gameProcessed then return end
+        if input.UserInputType == CONFIG.BindKey then
+            isAiming = false
+        end
+    end)
+
+    -- 核心渲染循环
+    RunService.RenderStepped:Connect(function(dt)
+        -- FOV 圈圈自身如果可见，稍微加点呼吸特效
+        if fovCircle.Visible then
+            fovStroke.Transparency = 0.4 + math.sin(tick() * 3) * 0.1
+        end
+
+        if not CONFIG.Enabled then return end
+        if CONFIG.HoldToAim and not isAiming then return end
+        
+        local targetPart = getBestTarget()
+        if targetPart then
+            -- 当FOV圈亮起时代表正在锁定目标，可以改颜色提示
+            fovStroke.Color = Color3.fromRGB(255, 85, 85) -- 变红
+            
+            local targetPos = targetPart.Position
+            local currentCFrame = Camera.CFrame
+            local targetCFrame = CFrame.lookAt(currentCFrame.Position, targetPos)
+            
+            -- 平滑度处理 (利用帧时间进行插值，高帧率下不会锁太快)
+            local smooth = math.clamp(CONFIG.Smoothness * (dt * 60), 0, 1)
+            Camera.CFrame = currentCFrame:Lerp(targetCFrame, smooth)
+        else
+            fovStroke.Color = Color3.fromRGB(120, 180, 255) -- 恢复蓝色
+        end
+    end)
+
+    LP.CharacterAdded:Connect(function()
+        -- 重生时重置状态
+        isAiming = false
+        Camera = Workspace.CurrentCamera
+        updateFOVVisual()
+    end)
+
+    -- ===== UI 界面 =====
+    AimbotTab:Paragraph({ Title = "自瞄设置", Desc = "开启后默认按住 [鼠标右键] 触发自瞄，松开取消。" })
+
+    AimbotTab:Toggle({
+        Title = "启用自瞄 (Aimbot)",
+        Value = false,
+        Callback = guard(function(state) 
+            CONFIG.Enabled = state 
+            updateFOVVisual()
+        end),
+    })
+
+    AimbotTab:Toggle({
+        Title = "显示 FOV 范围圈",
+        Desc = "在屏幕中心显示一个代表自瞄范围的圆圈",
+        Value = true,
+        Callback = function(state) 
+            CONFIG.ShowFOV = state 
+            updateFOVVisual()
+        end,
+    })
+
+    AimbotTab:Toggle({
+        Title = "按住右键才自瞄",
+        Desc = "关闭则永远处于自瞄状态",
+        Value = true,
+        Callback = function(state) CONFIG.HoldToAim = state end,
+    })
+
+    AimbotTab:Toggle({
+        Title = "队伍检查",
+        Desc = "不瞄准同队伍的队友",
+        Value = true,
+        Callback = function(state) CONFIG.TeamCheck = state end,
+    })
+
+    AimbotTab:Toggle({
+        Title = "墙壁检查",
+        Desc = "不瞄准被墙壁遮挡的敌人",
+        Value = true,
+        Callback = function(state) CONFIG.WallCheck = state end,
+    })
+
+    AimbotTab:Dropdown({
+        Title = "瞄准部位",
+        Values = { "Head", "HumanoidRootPart", "UpperTorso", "Torso" },
+        Value = "Head",
+        Callback = function(v) CONFIG.AimPart = v end,
+    })
+
+    AimbotTab:Input({
+        Title = "FOV 范围",
+        Desc = "屏幕中心向外扩散的检测半径 (像素)",
+        Placeholder = "150",
+        Value = "150",
+        Callback = function(v) 
+            local n = tonumber(v)
+            if n then 
+                CONFIG.FOV = math.clamp(n, 10, 800) 
+                updateFOVVisual()
+            end
+        end,
+    })
+
+    AimbotTab:Input({
+        Title = "最大距离",
+        Desc = "超过该距离不锁定 (Studs)",
+        Placeholder = "500",
+        Value = "500",
+        Callback = function(v) 
+            local n = tonumber(v)
+            if n then CONFIG.MaxDistance = math.clamp(n, 10, 2000) end
+        end,
+    })
+
+    AimbotTab:Input({
+        Title = "平滑度",
+        Desc = "数值越小自瞄越死锁，推荐 0.1 ~ 0.3",
+        Placeholder = "0.15",
+        Value = "0.15",
+        Callback = function(v) 
+            local n = tonumber(v)
+            if n then CONFIG.Smoothness = math.clamp(n, 0.01, 1) end
+        end,
+    })
+    
+    -- 初始化显示
+    updateFOVVisual()
+end
 
 print("脚本加载完成")
